@@ -26,6 +26,9 @@ import { useBudgetAwareCart } from '../utils/useBudgetAwareCart';
 import { useReviews } from '../context/ReviewsContext';
 import { itemLabels } from '../utils/itemLabels';
 
+// Key for the "All" category button (can't clash with a typed category).
+const ALL_SECTIONS = '__all__';
+
 // 'Menu'/'Activities' tabs the venue has, in display order (cinemas show
 // Now Showing — the activities — first).
 function itemTabs(venue) {
@@ -120,23 +123,26 @@ export default function Details() {
   // slideshow, the Photos tab and the full-screen viewer so their indexes match.
   const media = [...new Set([venue.hero, ...(venue.gallery || [])].filter(Boolean))];
 
-  // Menu/Activities: one button per category the editor gave the items
+  // Menu/Activities: an "All" button (selected first, every item in one
+  // place) followed by one button per category the editor gave the items
   // (Food, Drinks, Desserts, …). A single category (or none) shows no buttons.
   const renderSectioned = (tabKey, items, kind) => {
-    const groups = groupBySection(items);
-    const active = groups.find((g) => g.name === sectionPick[tabKey]) || groups[0];
-    const shown = groups.length > 1 ? active?.items || [] : items;
+    const sections = groupBySection(items);
+    const all = { key: ALL_SECTIONS, name: 'All', items };
+    const groups = [all, ...sections.map((g) => ({ ...g, key: g.name }))];
+    const active = groups.find((g) => g.key === sectionPick[tabKey]) || all;
+    const shown = sections.length > 1 ? active.items : items;
     return (
       <div>
-        {groups.length > 1 && (
+        {sections.length > 1 && (
           <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
             {groups.map((g) => {
               const selected = g === active;
               return (
                 <button
-                  key={g.name}
+                  key={g.key}
                   type="button"
-                  onClick={() => setSectionPick((p) => ({ ...p, [tabKey]: g.name }))}
+                  onClick={() => setSectionPick((p) => ({ ...p, [tabKey]: g.key }))}
                   aria-pressed={selected}
                   className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
                     selected

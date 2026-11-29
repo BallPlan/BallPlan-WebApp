@@ -66,7 +66,7 @@ async function fetchAll() {
     (itemsByVenue[i.venue_id] ||= []).push(i);
   });
   venues = (vs || []).map((v) => normalizeVenue(v, itemsByVenue));
-  categories = cats || [];
+  categories = sortCategories(cats || []);
   loaded = true;
   emit();
 }
@@ -95,6 +95,17 @@ export function getPublishedVenues() {
 export function getVenueById(id) {
   return venues.find((v) => v.id === id);
 }
+// Order of the category tabs in the nav. Anything not listed (a category
+// added later) comes after these, alphabetically.
+const CATEGORY_ORDER = [/^restaurant/i, /^lounge/i, /^beach/i, /^cinema/i, /^experience/i, /^hotel/i];
+function categoryRank(name) {
+  const i = CATEGORY_ORDER.findIndex((re) => re.test(String(name || '').trim()));
+  return i === -1 ? CATEGORY_ORDER.length : i;
+}
+function sortCategories(list) {
+  return [...list].sort((a, b) => categoryRank(a.name) - categoryRank(b.name) || String(a.name).localeCompare(String(b.name)));
+}
+
 export function getCategories() {
   return categories;
 }
