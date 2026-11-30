@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Upload, Film, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { uploadVenueMedia, isVideoUrl } from '../../utils/uploadMedia';
+import ImageZoom from '../../components/ImageZoom';
 
 const inputCls =
   'w-full rounded-xl border border-ink/12 bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10 dark:bg-[#111217] dark:text-white';
@@ -50,13 +51,15 @@ export default function MediaInput({ value, onChange, client, placeholder = 'Ima
   return (
     <div className="flex items-center gap-2">
       {hasPreview ? (
-        isVideo ? (
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink/5 text-ink/40 dark:bg-white/10 dark:text-white/40">
-            <Film size={16} />
-          </span>
-        ) : (
-          <img src={value} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-        )
+        <ImageZoom src={value} className="h-10 w-10 rounded-lg" label={isVideo ? 'Play video full screen' : 'View photo full screen'}>
+          {isVideo ? (
+            <span className="flex h-10 w-10 items-center justify-center bg-ink/5 text-ink/40 dark:bg-white/10 dark:text-white/40">
+              <Film size={16} />
+            </span>
+          ) : (
+            <img src={value} alt="" className="h-10 w-10 object-cover" />
+          )}
+        </ImageZoom>
       ) : (
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink/5 text-ink/30 dark:bg-white/10 dark:text-white/30">
           <ImageIcon size={16} />

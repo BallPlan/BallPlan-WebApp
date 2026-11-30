@@ -22,6 +22,8 @@ import { validateVenue, sectionTooLong, SECTION_TOO_LONG_MSG } from '../../admin
 import { itemLabels } from '../../utils/itemLabels';
 import { celebrateStreak } from '../lib/streakData';
 import SwapOrder from '../../components/SwapOrder';
+import AiFillPanel from '../../components/AiFillPanel';
+import FindPhotoButton from '../../components/PhotoPicker';
 import { cheapestItemPrice as cheapestPrice } from '../../utils/fromPrice';
 
 // Which portal this form runs in; drafts are kept separately per portal.
@@ -87,6 +89,7 @@ function ItemRows({
   listError,
   sectionOptional = false,
   freeAllowed = false,
+  venue,
 }) {
   // `onChange` takes an updater (list => new list) applied to the *latest*
   // list. Photo uploads finish seconds later; updating a snapshot captured
@@ -166,12 +169,13 @@ function ItemRows({
                 <MediaInput
                   client={supabase}
                   value={item.image}
-                  onChange={(v) => update(item, i, { image: v })}
+                  onChange={(v) => update(item, i, { image: v, photoAuto: false })}
                   placeholder="Image URL *"
                   accept="image/*"
                   invalid={!!e.image}
                 />
                 <FieldError msg={e.image} />
+                <FindPhotoButton client={supabase} item={item} venue={venue} onPick={(url) => update(item, i, { image: url, photoAuto: false })} />
               </div>
               <textarea
                 value={item.desc || ''}
@@ -591,9 +595,12 @@ export default function AgentVenueForm() {
               </button>
             </section>
 
+            <AiFillPanel client={supabase} venue={venue} setVenue={setVenue} labels={labels} />
+
             <SwapOrder swap={labels.activitiesFirst}>
               <section className="rounded-2xl bg-white p-5 shadow-card dark:bg-[#1a1b20]">
                 <ItemRows
+                  venue={venue}
                   title={labels.menu === 'Menu' ? 'Menu items' : labels.menu}
                   items={venue.menu}
                   onChange={(fn) => setVenue((v) => ({ ...v, menu: fn(v.menu) }))}
@@ -608,6 +615,7 @@ export default function AgentVenueForm() {
 
               <section className="rounded-2xl bg-white p-5 shadow-card dark:bg-[#1a1b20]">
                 <ItemRows
+                  venue={venue}
                   title={labels.activities}
                   items={venue.activities}
                   onChange={(fn) => setVenue((v) => ({ ...v, activities: fn(v.activities) }))}

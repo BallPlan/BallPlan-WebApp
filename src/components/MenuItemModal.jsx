@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Flag, ChefHat, ShieldCheck } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
+import IllustrationTag from './IllustrationTag';
 import Sparkline from './Sparkline';
 import PriceTrendBadge from './PriceTrendBadge';
 import PlanQuantityButton from './PlanQuantityButton';
@@ -31,6 +32,7 @@ export default function MenuItemModal({ item, qty = 0, onAdd, onDecrement, onRep
         >
           <div className="relative aspect-[4/3]">
             <ImageWithFallback src={item.image} seed={item.id} alt={item.name} className="h-full w-full object-cover" />
+            <IllustrationTag src={item.image} className="bottom-3 left-3" />
             <button
               onClick={onClose}
               className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-ink shadow-md backdrop-blur transition hover:scale-110"

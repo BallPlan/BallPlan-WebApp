@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Flag, Info } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
+import IllustrationTag from './IllustrationTag';
 import PriceTrendBadge from './PriceTrendBadge';
 import PlanQuantityButton from './PlanQuantityButton';
 import { formatNaira, formatItemPrice } from '../utils/currency';
@@ -26,6 +27,7 @@ export default function MenuItemCard({ item, qty = 0, onAdd, onDecrement, onRepo
           alt={item.name}
           className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
         />
+        <IllustrationTag src={item.image} />
         <button
           onClick={(e) => {
             e.stopPropagation();
