@@ -16,6 +16,7 @@ import { downloadPlanPdf } from '../utils/generatePlanPdf';
 import { reportPlanDownloaded } from '../lib/analytics';
 import { itemLabels } from '../utils/itemLabels';
 import SwapOrder from '../components/SwapOrder';
+import { coverImage } from '../utils/coverImage';
 
 // Picks up to `limit` venues from `list`, cycling through `categories` one
 // at a time (Restaurant, then Beach, then Restaurant, ...) instead of just
@@ -267,7 +268,7 @@ export default function PlanResult() {
         >
           <div className="relative">
             <div className="aspect-[16/9] cursor-pointer" onClick={() => setLightboxIndex(0)}>
-              <ImageWithFallback src={venue.hero} seed={venue.id} alt={venue.name} className="h-full w-full object-cover" />
+              <ImageWithFallback src={coverImage(venue)} seed={venue.id} alt={venue.name} className="h-full w-full object-cover" />
             </div>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/10" />
 

@@ -5,6 +5,27 @@
 // ignored (it's dropped on save).
 import { isValidNigeriaPhone } from '../../components/NigeriaPhoneInput';
 import { itemLabels } from '../../utils/itemLabels';
+import { isVideoUrl } from '../../utils/uploadMedia';
+
+/**
+ * The venue's main photo and gallery as they're saved: the main picture is
+ * always a photo (it's what the home page shows, and a video shows as a
+ * blank box on slow connections). A video in the main slot moves into the
+ * gallery, and the first gallery photo becomes the main photo.
+ */
+export function arrangeMedia(hero, gallery) {
+  const list = (gallery || []).filter((g) => !blank(g));
+  let main = String(hero || '').trim();
+  if (main && isVideoUrl(main)) {
+    list.unshift(main);
+    main = '';
+  }
+  if (!main) {
+    const i = list.findIndex((g) => !isVideoUrl(g));
+    if (i >= 0) main = list.splice(i, 1)[0];
+  }
+  return { hero: main, gallery: list };
+}
 
 const blank = (v) => !String(v ?? '').trim();
 const itemInUse = (i) => !blank(i.name) || !blank(i.price) || !blank(i.image) || !blank(i.desc) || !blank(i.section);
@@ -60,9 +81,11 @@ export function validateVenue(venue) {
   };
   Object.entries(fieldLabels).forEach(([k, label]) => errors[k] && summary.push(label));
 
-  if (blank(venue.hero) && !(venue.gallery || []).some((g) => !blank(g))) {
-    errors.hero = 'Add at least one photo or video of the venue';
-    summary.push('venue photo/video');
+  if (!arrangeMedia(venue.hero, venue.gallery).hero) {
+    errors.hero = isVideoUrl(venue.hero)
+      ? 'The main picture must be a photo (it’s what the home page shows). Add a photo here; the video can go in the gallery below.'
+      : 'Add a main photo of the venue';
+    summary.push('main photo');
   }
   (venue.gallery || []).forEach((g, i) => {
     if (blank(g)) errors.gallery[i] = 'Add a photo/video or remove this row';

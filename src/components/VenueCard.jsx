@@ -5,6 +5,7 @@ import ImageWithFallback from './ImageWithFallback';
 import RatingBadge from './RatingBadge';
 import { formatNaira, formatFromPrice, isFreeFrom } from '../utils/currency';
 import { useFavorites } from '../context/FavoritesContext';
+import { coverImage } from '../utils/coverImage';
 
 // `compact` (Home, Favorites, Search): two-up on phones like the design — tighter
 // padding, smaller type, one-line description. From sm: up it's the
@@ -32,7 +33,7 @@ export default function VenueCard({ venue, index = 0, compact = false }) {
     >
       <div className={`relative overflow-hidden ${compact ? 'aspect-[3/2] sm:aspect-[4/3]' : 'aspect-[4/3]'}`}>
         <ImageWithFallback
-          src={venue.hero}
+          src={coverImage(venue)}
           seed={venue.id}
           alt={venue.name}
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-110"

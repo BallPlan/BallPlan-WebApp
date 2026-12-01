@@ -18,7 +18,7 @@ import { useVenueDraft } from '../../utils/useVenueDraft';
 import { AutosaveStatus, DraftBanners, DraftLoading } from '../../components/VenueDraftNotices';
 import ConfirmDialog from '../../admin/components/ConfirmDialog';
 import { useAgentAuth } from '../context/AgentAuthContext';
-import { validateVenue, sectionTooLong, SECTION_TOO_LONG_MSG } from '../../admin/lib/venueValidation';
+import { validateVenue, arrangeMedia, sectionTooLong, SECTION_TOO_LONG_MSG } from '../../admin/lib/venueValidation';
 import { itemLabels } from '../../utils/itemLabels';
 import { celebrateStreak } from '../lib/streakData';
 import SwapOrder from '../../components/SwapOrder';
@@ -334,8 +334,8 @@ export default function AgentVenueForm() {
       location: joinLocation(venue.location, venue.state),
       rating: Number(venue.rating) || 0,
       fromPrice: Number(venue.fromPrice) || 0,
-      gallery: venue.gallery.filter(Boolean),
-      hero: venue.hero || venue.gallery[0] || '',
+      // Main picture is always a photo; a video there moves to the gallery.
+      ...arrangeMedia(venue.hero, venue.gallery),
       menu: venue.menu.map((m) => ({ ...m, price: Number(m.price) || 0 })),
       activities: venue.activities.map((a) => ({ ...a, price: Number(a.price) || 0 })),
       hiddenFees: venue.hiddenFees.filter((f) => f.label).map((f) => ({ label: f.label, amount: parseFeeAmount(f.amount) })),
@@ -551,14 +551,15 @@ export default function AgentVenueForm() {
 
             <section className="rounded-2xl bg-white p-5 shadow-card dark:bg-[#1a1b20]">
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink/40 dark:text-white/40">Media</h2>
-              <Field label="Hero photo or video" required>
+              <Field label="Main photo (shown on the home page)" required>
                 <div className="mt-1">
                   <div data-invalid={err.hero ? '' : undefined}>
                     <MediaInput
                       client={supabase}
                       value={venue.hero}
                       onChange={(v) => set({ hero: v })}
-                      placeholder="Hero image or video URL"
+                      placeholder="Main photo URL (a photo, not a video)"
+                      accept="image/*"
                       invalid={!!err.hero}
                     />
                     <FieldError msg={err.hero} />

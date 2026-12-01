@@ -25,6 +25,8 @@ import { useFavorites } from '../context/FavoritesContext';
 import { useBudgetAwareCart } from '../utils/useBudgetAwareCart';
 import { useReviews } from '../context/ReviewsContext';
 import { itemLabels } from '../utils/itemLabels';
+import { coverImage } from '../utils/coverImage';
+import ImageWithFallback from '../components/ImageWithFallback';
 
 // Key for the "All" category button (can't clash with a typed category).
 const ALL_SECTIONS = '__all__';
@@ -121,7 +123,8 @@ export default function Details() {
   const reviewSummary = getSummary(venue.id);
   // Hero first, then the gallery, without repeats — one list drives the
   // slideshow, the Photos tab and the full-screen viewer so their indexes match.
-  const media = [...new Set([venue.hero, ...(venue.gallery || [])].filter(Boolean))];
+  // Starts on a photo (never a video), so slow connections see a picture first.
+  const media = [...new Set([coverImage(venue), venue.hero, ...(venue.gallery || [])].filter(Boolean))];
 
   // Menu/Activities: an "All" button (selected first, every item in one
   // place) followed by one button per category the editor gave the items
@@ -372,7 +375,7 @@ export default function Details() {
             </div>
 
             <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white p-4 shadow-card dark:bg-[#1c1c1e]">
-              <MediaView src={venue.hero} seed={venue.id} alt="" className="h-12 w-12 rounded-full object-cover" />
+              <ImageWithFallback src={coverImage(venue)} seed={venue.id} alt="" className="h-12 w-12 rounded-full object-cover" />
               <div className="flex-1">
                 <p className="font-bold text-ink dark:text-white">{venue.name}</p>
                 <p className="text-sm text-ink/50 dark:text-white/50">{venue.phone || 'No phone number on file'}</p>

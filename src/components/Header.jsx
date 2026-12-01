@@ -9,6 +9,7 @@ import ImageWithFallback from './ImageWithFallback';
 import ConfirmDialog from './ConfirmDialog';
 import { filterVenues, useVenuesStore } from '../lib/venuesData';
 import { formatNaira, formatFromPrice } from '../utils/currency';
+import { coverImage } from '../utils/coverImage';
 
 export default function Header() {
   const navigate = useNavigate();
@@ -79,7 +80,7 @@ export default function Header() {
                   className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-cream dark:hover:bg-white/10"
                 >
                   <ImageWithFallback
-                    src={venue.hero}
+                    src={coverImage(venue)}
                     seed={venue.id}
                     alt=""
                     className="h-11 w-11 shrink-0 rounded-lg object-cover"
