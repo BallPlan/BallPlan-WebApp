@@ -71,7 +71,16 @@ export function PhotoPicker({ client, item, venue, onPick, onClose }) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      onClick={onClose}
+      // The pop-up is inside the venue form in React's tree: keep its events
+      // from submitting or otherwise reaching that form.
+      onSubmit={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-card-hover dark:bg-[#1a1b20] sm:rounded-3xl"
@@ -87,26 +96,29 @@ export function PhotoPicker({ client, item, venue, onPick, onClose }) {
         </div>
 
         <div className="overflow-y-auto px-5 py-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(query);
-            }}
-            className="flex gap-2"
-          >
+          {/* Not a <form>: this pop-up sits inside the venue form in React, so
+              a submit here would also save the venue. */}
+          <div className="flex gap-2">
             <div className="flex flex-1 items-center gap-2 rounded-xl border border-ink/12 px-3 dark:border-white/10">
               <Search size={15} className="text-ink/40 dark:text-white/40" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    run(query);
+                  }
+                }}
                 placeholder="Search photos (try simpler words, e.g. “fried rice”)"
                 className="w-full bg-transparent py-2.5 text-sm text-ink outline-none dark:text-white"
               />
             </div>
-            <button type="submit" className="rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand/90">
+            <button type="button" onClick={() => run(query)} className="rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand/90">
               Search
             </button>
-          </form>
+          </div>
 
           {error && <p className="mt-3 text-xs font-semibold text-red-500">{error}</p>}
 
