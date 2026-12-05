@@ -8,15 +8,10 @@ export function formatItemPrice(amount) {
   return Number(amount) === 0 ? 'Free' : formatNaira(amount);
 }
 
-// True when a venue's cheapest item is genuinely free (a ₦0 item exists),
-// as opposed to from_price being 0 just because it has no priced items.
-export function isFreeFrom(venue) {
-  return !(Number(venue?.fromPrice) > 0) && [...(venue?.menu || []), ...(venue?.activities || [])].some((i) => String(i.price ?? '').trim() !== '' && Number(i.price) === 0);
-}
-
-// A venue's "from" price, or "Free" when its cheapest item is free.
+// A venue's "from" price. A venue whose cheapest item is free reads
+// "from ₦0" (single free items still read "Free").
 export function formatFromPrice(venue) {
-  return isFreeFrom(venue) ? 'Free' : formatNaira(venue?.fromPrice);
+  return formatNaira(venue?.fromPrice);
 }
 
 // Hidden-fee amounts are free text ("7.5%", "₦2,000 per car", …). A whole

@@ -3,7 +3,7 @@ import { ArrowRight, Heart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ImageWithFallback from './ImageWithFallback';
 import RatingBadge from './RatingBadge';
-import { formatNaira, formatFromPrice, isFreeFrom } from '../utils/currency';
+import { formatNaira, formatFromPrice } from '../utils/currency';
 import { useFavorites } from '../context/FavoritesContext';
 import { coverImage } from '../utils/coverImage';
 
@@ -67,7 +67,7 @@ export default function VenueCard({ venue, index = 0, compact = false }) {
           }`}
         >
           <p className={`${(compact ? 'min-w-0 truncate text-[10px] sm:text-sm' : 'text-sm')} whitespace-nowrap text-ink/60 dark:text-white/60`}>
-            {isFreeFrom(venue) ? '' : 'from '}
+            from{' '}
             <span className={`${(compact ? 'text-[13px] sm:text-base' : 'text-base')} font-bold text-brand`}>{formatFromPrice(venue)}</span>
           </p>
           <motion.button

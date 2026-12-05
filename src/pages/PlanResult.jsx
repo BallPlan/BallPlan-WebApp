@@ -7,7 +7,7 @@ import ImageWithFallback from '../components/ImageWithFallback';
 import Lightbox from '../components/Lightbox';
 import QuantityStepper from '../components/QuantityStepper';
 import BackButton from '../components/BackButton';
-import { formatNaira, formatItemPrice, formatFromPrice, isFreeFrom } from '../utils/currency';
+import { formatNaira, formatItemPrice, formatFromPrice } from '../utils/currency';
 import { openDirections } from '../utils/maps';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -328,7 +328,7 @@ export default function PlanResult() {
                 Direction
               </button>
               <span className="text-sm text-ink/50 dark:text-white/50">
-                {isFreeFrom(venue) ? '' : 'from '}
+                from{' '}
                 <span className="font-bold text-brand">{formatFromPrice(venue)}</span>
               </span>
             </div>
