@@ -28,12 +28,12 @@ Put each item in one of two lists:
 - "activities" (shown as "${labels.activities}"): everything else people pay for: hotel rooms and suites (price per night), entry tickets, film showings, rides, games, tours, packages, rentals, spa treatments, cabanas, etc.
 
 Rules:
-- Copy items exactly as listed. Don't invent items, prices or descriptions, and don't skip any.
+- Copy items exactly as listed. Don't invent items or prices, and don't skip any.
 - name: as written, in normal capitalisation (not ALL CAPS).
 - price: whole Naira as a number (₦12,500 → 12500; "12.5k" → 12500). Free → 0. No price shown → null.
 - If one item has several sizes/options with different prices (small/large, single/double room), make one item per option, e.g. "Margherita Pizza (Large)".
 - section: the heading the item is under, 1–2 words (e.g. "Starters", "Cocktails", "Rooms", "Water Sports"). No heading → pick a fitting 1–2 word category.
-- desc: the description on the menu for that item, one short sentence, or "" if none.
+- desc: EVERY item needs one, never "". If the menu describes the item, use that, shortened to one short sentence. If it doesn't, write one short sentence (under 12 words) from the item's name and section saying what it is, e.g. "Hennessy VS" → "Smooth French cognac, served by the shot or bottle", "Chapman" → "Classic Nigerian fruity mocktail with cucumber and citrus". Only describe what the name makes clear: no made-up sizes, sides or ingredients.
 - If the menu is too long for one reply, close the JSON array after a complete item, tell me to say "continue", and then carry on in a NEW JSON array starting from the next item.
 
 Reply with ONLY a JSON array in one code block, like this:

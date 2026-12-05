@@ -24,22 +24,29 @@ function mergeItems(v, items) {
   const next = { ...v, menu: [...v.menu], activities: [...v.activities] };
   const counts = { menu: 0, activities: 0 };
   let skipped = 0;
+  let described = 0;
   if (items.some((it) => it.list === 'menu')) next.menu = next.menu.filter((it) => !isBlankRow(it));
   if (items.some((it) => it.list === 'activities')) next.activities = next.activities.filter((it) => !isBlankRow(it));
   items.forEach((it) => {
     const list = it.list === 'activities' ? 'activities' : 'menu';
     const price = it.price == null ? '' : String(it.price);
-    const dup = next[list].some(
+    const dupAt = next[list].findIndex(
       (x) => String(x.name || '').trim().toLowerCase() === it.name.toLowerCase() && String(x.price ?? '') === price,
     );
-    if (dup) {
+    if (dupAt !== -1) {
+      // Already on the form: only fill in a missing short description.
+      const x = next[list][dupAt];
+      if (it.desc && !String(x.desc || '').trim()) {
+        next[list][dupAt] = { ...x, desc: it.desc };
+        described += 1;
+      }
       skipped += 1;
       return;
     }
     next[list].push({ id: it.id, name: it.name, price, section: it.section, desc: it.desc, image: '' });
     counts[list] += 1;
   });
-  return { venue: next, counts, skipped, added: counts.menu + counts.activities };
+  return { venue: next, counts, skipped, described, added: counts.menu + counts.activities };
 }
 
 function Step({ n, children }) {
@@ -178,7 +185,7 @@ export default function AiFillPanel({ client, venue, setVenue, labels }) {
           say <b>“continue”</b> until every item is listed.
           <span className="mt-1 block text-xs text-ink/50 dark:text-white/50">
             Hit your free limit halfway? Paste what you have now, and do the rest when Claude lets you continue. Items already on the
-            form are skipped, so nothing gets doubled. If Claude can’t open a website, screenshot the menu and attach that instead.
+            form are skipped, so nothing gets doubled (they only get a short description if they had none). If Claude can’t open a website, screenshot the menu and attach that instead.
           </span>
         </Step>
         <Step n={3}>
@@ -226,6 +233,11 @@ export default function AiFillPanel({ client, venue, setVenue, labels }) {
           {result.skipped > 0 && result.added > 0 && (
             <p className="mt-1 text-xs text-ink/50 dark:text-white/50">
               {plural(result.skipped, 'item was', 'items were')} already on the form and skipped.
+            </p>
+          )}
+          {result.described > 0 && (
+            <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              Added a short description to {plural(result.described, 'item')} already on the form.
             </p>
           )}
           {result.missingPrice > 0 && (
