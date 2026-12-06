@@ -6,13 +6,14 @@ import Modal from '../components/Modal';
 import StatCard from '../components/StatCard';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 function displayName(row) {
   return row.name || [row.first_name, row.last_name].filter(Boolean).join(' ') || row.email.split('@')[0];
 }
 
 export default function Users() {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q', '');
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewTarget, setViewTarget] = useState(null);

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, Plus, LayoutGrid, List, Star, Eye, Pencil, EyeOff, Trash2, Store, CheckCircle2, XCircle, Award } from 'lucide-react';
 import ImageWithFallback from '../../components/ImageWithFallback';
@@ -17,22 +17,18 @@ import {
 } from '../lib/venuesData';
 import { formatNaira, formatFromPrice } from '../../utils/currency';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 export default function Venues() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [query, setQuery] = useState(searchParams.get('q') || '');
-  const [category, setCategory] = useState('All');
-  const [location, setLocation] = useState('All');
-  const [status, setStatus] = useState('All'); // All | Active | Inactive
-  const [view, setView] = useState('list');
+  // Kept in the page address, so going back to this list keeps them.
+  const [query, setQuery] = useUrlState('q', '');
+  const [category, setCategory] = useUrlState('category', 'All');
+  const [location, setLocation] = useUrlState('location', 'All');
+  const [status, setStatus] = useUrlState('status', 'All'); // All | Active | Inactive
+  const [view, setView] = useUrlState('view', 'list');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const { notify } = useToast();
-
-  useEffect(() => {
-    const q = searchParams.get('q');
-    if (q) setQuery(q);
-  }, [searchParams]);
 
   const venuesSnapshot = useVenuesStore();
   const categoriesSnapshot = useCategoriesStore();
@@ -118,10 +114,7 @@ export default function Venues() {
           <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/35 dark:text-white/35" />
           <input
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchParams({});
-            }}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Search venues..."
             className="w-full rounded-full bg-white py-2.5 pl-9 pr-4 text-sm shadow-card outline-none transition focus:ring-2 focus:ring-brand/20 dark:bg-[#1a1b20] dark:text-white"
           />

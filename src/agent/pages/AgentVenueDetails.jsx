@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { BackButton } from '../../shared/navigation';
 import {
-  ArrowLeft,
   Pencil,
   Eye,
   EyeOff,
@@ -100,12 +100,7 @@ export default function AgentVenueDetails() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            to="/venues"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-card transition hover:bg-brand hover:text-white dark:bg-[#1a1b20]"
-          >
-            <ArrowLeft size={16} />
-          </Link>
+          <BackButton fallback="/venues" />
           <div>
             <h1 className="text-2xl font-extrabold text-ink dark:text-white">{venue.name}</h1>
             <p className="text-sm text-ink/50 dark:text-white/50">

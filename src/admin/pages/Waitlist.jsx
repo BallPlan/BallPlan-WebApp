@@ -3,6 +3,7 @@ import { ClipboardList, Download, Search } from 'lucide-react';
 import StatCard from '../components/StatCard';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 function toCsv(rows) {
   const header = ['Email', 'Joined'];
@@ -30,7 +31,7 @@ function downloadCsv(rows) {
 export default function Waitlist() {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q', '');
   const { notify } = useToast();
 
   useEffect(() => {

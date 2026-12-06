@@ -4,9 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import AdminSidebar from './AdminSidebar';
 import AdminTopHeader from './AdminTopHeader';
 import { useLocalStorage } from '../../utils/useLocalStorage';
+import { useScrollMemory } from '../../shared/navigation';
 
 export default function AdminLayout() {
   const location = useLocation();
+  useScrollMemory();
   const [collapsed, setCollapsed] = useLocalStorage('ballplan_admin_sidebar_collapsed', false);
   const [mobileOpen, setMobileOpen] = useState(false);
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, Star, Eye, FileText, Pencil, EyeOff, Store } from 'lucide-react';
 import ImageWithFallback from '../../components/ImageWithFallback';
@@ -7,11 +7,13 @@ import StatCard from '../../admin/components/StatCard';
 import { useVenuesStore, getVenues, setVenuePublished } from '../lib/agentData';
 import { formatNaira, formatFromPrice } from '../../utils/currency';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 export default function AgentVenues() {
   const navigate = useNavigate();
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('All'); // All | Active | Inactive
+  // Kept in the page address, so going back to this list keeps them.
+  const [query, setQuery] = useUrlState('q', '');
+  const [status, setStatus] = useUrlState('status', 'All'); // All | Active | Inactive
   const { notify } = useToast();
 
   const venuesSnapshot = useVenuesStore();

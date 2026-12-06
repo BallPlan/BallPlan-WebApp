@@ -8,6 +8,7 @@ import { useReportsStore, getReports, resolveReport, dismissReport, deleteReport
 import { useVenuesStore, getVenues } from '../lib/venuesData';
 import { formatNaira } from '../../utils/currency';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 const FILTERS = ['All', 'Pending', 'Resolved', 'Dismissed'];
 
@@ -29,7 +30,7 @@ function findItem(venues, venueId, itemId) {
 }
 
 export default function Reports() {
-  const [filter, setFilter] = useState('Pending');
+  const [filter, setFilter] = useUrlState('show', 'Pending');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const { notify } = useToast();
 

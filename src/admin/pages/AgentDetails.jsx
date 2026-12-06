@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { BackButton, useUrlState } from '../../shared/navigation';
 import {
-  ArrowLeft,
   Building2,
   UtensilsCrossed,
   Ticket,
@@ -49,7 +49,7 @@ export default function AgentDetails() {
   const agent = useMemo(() => getAgents().find((a) => a.id === id), [id, staffSnapshot]);
   const venues = useMemo(() => getVenues().filter((v) => v.createdBy === id), [id, venuesSnapshot]);
 
-  const [range, setRange] = useState(30);
+  const [range, setRange] = useUrlState('days', 30);
   const [days, setDays] = useState(null); // rows from staff_daily_activity
   const [loadError, setLoadError] = useState(null);
 
@@ -132,13 +132,7 @@ export default function AgentDetails() {
     <div>
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
-        <Link
-          to="/settings?tab=team"
-          aria-label="Back to Agents"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-card transition hover:bg-brand hover:text-white dark:bg-[#1a1b20]"
-        >
-          <ArrowLeft size={16} />
-        </Link>
+        <BackButton fallback="/settings?tab=team" />
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-extrabold text-ink dark:text-white">Agent details</h1>
           <p className="text-sm text-ink/50 dark:text-white/50">Uploads and daily activity</p>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Star, MessageSquare, EyeOff, Eye, Search } from 'lucide-react';
 import StatCard from '../../admin/components/StatCard';
 import { getSeedReviews } from '../../data/mockReviews';
@@ -6,6 +6,7 @@ import { useVenuesStore, getVenues } from '../lib/agentData';
 import { useHiddenReviewIdsStore, getHiddenReviewIds, hideReview, unhideReview } from '../../shared/store';
 import { useLocalStorage } from '../../utils/useLocalStorage';
 import { useToast } from '../../context/ToastContext';
+import { useUrlState } from '../../shared/navigation';
 
 function timeAgo(iso) {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
@@ -15,7 +16,7 @@ function timeAgo(iso) {
 }
 
 export default function AgentReviews() {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useUrlState('q', '');
   const { notify } = useToast();
 
   const venuesSnapshot = useVenuesStore();

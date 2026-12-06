@@ -20,6 +20,7 @@ import { fetchVisitorSeries } from '../lib/analyticsData';
 import { useAdminThemeStore } from '../../shared/store';
 import AgentLeaderboard from '../../components/AgentLeaderboard';
 import { supabase } from '../lib/supabaseClient';
+import { useUrlState } from '../../shared/navigation';
 
 const RANGES = ['Day', 'Week', 'Month'];
 const RANGE_PHRASE = { Day: 'in the last 24 hours', Week: 'in the last 7 days', Month: 'in the last 12 months' };
@@ -48,7 +49,7 @@ function timeAgo(iso) {
 }
 
 export default function Dashboard() {
-  const [range, setRange] = useState('Week');
+  const [range, setRange] = useUrlState('range', 'Week');
   const [visitors, setVisitors] = useState(null); // { points, totalVisitors, totalViews }
   const [visitorsError, setVisitorsError] = useState('');
   const theme = useAdminThemeStore();

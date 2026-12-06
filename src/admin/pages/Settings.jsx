@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   ShieldCheck,
@@ -31,6 +31,7 @@ import {
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import MediaMigrationSection from '../components/MediaMigrationSection';
+import { useUrlState } from '../../shared/navigation';
 
 // Support's Settings nav is deliberately smaller than admin's: just
 // Profile Information and Teams (agent-account management, same feature
@@ -515,9 +516,9 @@ function StaffSection({ role, roleLabel, emailPlaceholder }) {
 }
 
 export default function Settings() {
-  // ?tab=team opens straight on Agents (used by "Back" on Agent details).
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(() => searchParams.get('tab') || 'profile');
+  // In the page address (?tab=team), so coming back from an agent's
+  // details page lands on the same tab.
+  const [tab, setTab] = useUrlState('tab', 'profile');
   const { user } = useAdminAuth();
   const isOwner = user?.role === 'owner';
   const visibleTabs = TABS.filter((t) => !t.ownerOnly || isOwner);

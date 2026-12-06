@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { BackButton, useGoBack } from '../../shared/navigation';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Plus, Trash2, ImagePlus, Save, Eye, Loader2 } from 'lucide-react';
+import { Plus, Trash2, ImagePlus, Save, Eye, Loader2 } from 'lucide-react';
 import { getVenueById, getVenues, addVenue, updateVenue, getCategories, useVenuesStore } from '../lib/agentData';
 import { useToast } from '../../context/ToastContext';
 import { integerInputProps } from '../../utils/integerInput';
@@ -219,7 +220,7 @@ function ItemRows({
 export default function AgentVenueForm() {
   const { id } = useParams();
   const isEdit = !!id;
-  const navigate = useNavigate();
+  const goBack = useGoBack('/venues');
   const { notify } = useToast();
   const [categories, setCategories] = useState([]);
 
@@ -352,7 +353,7 @@ export default function AgentVenueForm() {
       }
       draft.clear(); // saved for real: the autosaved copies can go
       celebrateStreak(isEdit ? 'edited' : 'added', payload.name);
-      navigate('/venues');
+      goBack(); // to wherever the form was opened from
     } catch (error) {
       console.error('[VenueForm] save failed', error);
       notify(
@@ -368,12 +369,7 @@ export default function AgentVenueForm() {
   return (
     <form onSubmit={handleSubmit}>
       <div className="mb-6 flex items-center gap-3">
-        <Link
-          to="/venues"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-card transition hover:bg-brand hover:text-white dark:bg-[#1a1b20]"
-        >
-          <ArrowLeft size={16} />
-        </Link>
+        <BackButton fallback="/venues" />
         <h1 className="text-2xl font-extrabold text-ink dark:text-white">{isEdit ? 'Edit Venue' : 'Add Venue'}</h1>
         {draft.ready && (
           <span className="ml-auto">
@@ -672,12 +668,13 @@ export default function AgentVenueForm() {
           </div>
 
           <div className="sticky bottom-0 mt-6 flex justify-end gap-3 rounded-2xl bg-white/90 p-4 shadow-card-hover backdrop-blur dark:bg-[#1a1b20]/90">
-            <Link
-              to="/venues"
+            <button
+              type="button"
+              onClick={goBack}
               className="rounded-full border border-ink/15 px-5 py-2.5 text-sm font-semibold text-ink/70 transition hover:bg-ink/5 dark:border-white/15 dark:text-white/70"
             >
               Cancel
-            </Link>
+            </button>
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}

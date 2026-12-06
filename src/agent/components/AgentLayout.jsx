@@ -4,9 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import AgentSidebar from './AgentSidebar';
 import AgentTopHeader from './AgentTopHeader';
 import { useLocalStorage } from '../../utils/useLocalStorage';
+import { useScrollMemory } from '../../shared/navigation';
 
 export default function AgentLayout() {
   const location = useLocation();
+  useScrollMemory();
   const [collapsed, setCollapsed] = useLocalStorage('ballplan_agent_sidebar_collapsed', false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
