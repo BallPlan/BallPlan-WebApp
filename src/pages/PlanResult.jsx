@@ -1,8 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Star, Download, ShoppingBag, UtensilsCrossed, Ticket, MapPin, Sparkles, Play, Loader2, Info, Users } from 'lucide-react';
-import { getPublishedVenues, useVenuesStore } from '../lib/venuesData';
+import {
+  Star,
+  Download,
+  ShoppingBag,
+  UtensilsCrossed,
+  Ticket,
+  MapPin,
+  Sparkles,
+  Play,
+  Loader2,
+  Info,
+  Users,
+  Wallet,
+  LayoutGrid,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  Navigation,
+  ExternalLink,
+  SearchX,
+} from 'lucide-react';
+import { getPublishedVenues, useVenuesStore, useVenuesLoadedStore } from '../lib/venuesData';
 import ImageWithFallback from '../components/ImageWithFallback';
 import Lightbox from '../components/Lightbox';
 import QuantityStepper from '../components/QuantityStepper';
@@ -17,6 +37,7 @@ import { reportPlanDownloaded } from '../lib/analytics';
 import { itemLabels } from '../utils/itemLabels';
 import SwapOrder from '../components/SwapOrder';
 import { coverImage } from '../utils/coverImage';
+import { fitPlan, closestPlan, percentFees, feeAmount } from '../utils/planBudget';
 
 // Picks up to `limit` venues from `list`, cycling through `categories` one
 // at a time (Restaurant, then Beach, then Restaurant, ...) instead of just
@@ -49,13 +70,15 @@ function distributeAcrossCategories(list, categories, limit) {
   return result;
 }
 
-// Returns { matches, tier } — tier tells the UI whether these results
-// actually satisfy what the user asked for, or are a fallback, so the page
-// can be honest about it instead of always claiming a "match". When the
-// budget doesn't fit anything, category/location take priority over price —
-// we fall back to venues that still match what was picked, ranked by how
-// close their price is to the stated budget (not just the cheapest ones).
-function pickMatches({ max, location, category }, venues) {
+// Returns { matches, plans, tier }. tier tells the UI whether these
+// results actually satisfy what the user asked for, or are a fallback, so
+// the page can be honest about it instead of always claiming a "match".
+// An exact match is a venue whose starting plan for the group (fees like
+// VAT included) fits the budget; plans holds that plan per venue id. When
+// nothing fits, category/location take priority over price: we fall back
+// to venues that still match what was picked, ranked by how close their
+// price is to the stated budget (not just the cheapest ones).
+function pickMatches({ max, location, category, people }, venues) {
   const categories = [].concat(category || []).filter(Boolean);
   const locations = [].concat(location || []).filter(Boolean);
 
@@ -67,35 +90,31 @@ function pickMatches({ max, location, category }, venues) {
   const byClosenessToBudget = (a, b) => Math.abs(a.fromPrice - max) - Math.abs(b.fromPrice - max);
   const byRatingDesc = (a, b) => (b.rating || 0) - (a.rating || 0);
 
-  const exactAll = venues.filter((v) => v.fromPrice <= max && matchesPreferences(v)).sort(byRatingDesc);
+  const plans = {};
+  const exactAll = venues
+    .filter((v) => v.fromPrice <= max && matchesPreferences(v))
+    .filter((v) => {
+      const plan = fitPlan(v, people, max);
+      if (plan) plans[v.id] = plan;
+      return Boolean(plan);
+    })
+    .sort(byRatingDesc);
   const exact = distributeAcrossCategories(exactAll, categories, 6);
-  if (exact.length) return { matches: exact, tier: 'exact' };
+  if (exact.length) return { matches: exact, plans, tier: 'exact' };
+
+  const withClosestPlans = (list) => {
+    list.forEach((v) => {
+      plans[v.id] = closestPlan(v, people, max);
+    });
+    return list;
+  };
 
   const preferenceOnlyAll = venues.filter(matchesPreferences).sort(byClosenessToBudget);
   const preferenceOnly = distributeAcrossCategories(preferenceOnlyAll, categories, 6);
-  if (preferenceOnly.length) return { matches: preferenceOnly, tier: 'preference' };
+  if (preferenceOnly.length) return { matches: withClosestPlans(preferenceOnly), plans, tier: 'preference' };
 
   const closest = [...venues].sort(byClosenessToBudget).slice(0, 4);
-  return { matches: closest, tier: 'suggestions' };
-}
-
-// Starting picks for a venue, planned for the group: up to 2 menu items
-// and 2 activities, one of each per person. If that goes over the budget,
-// the priciest picks are dropped (always keeping at least one, so the
-// result never comes back empty). The user can still change quantities.
-function buildSelection(venue, people = 2, budget = Infinity) {
-  const n = Math.max(1, Number(people) || 1);
-  const picks = [
-    ...venue.menu.slice(0, 2).map((item) => ({ kind: 'menu', item })),
-    ...venue.activities.slice(0, 2).map((item) => ({ kind: 'activities', item })),
-  ];
-  const cost = (list) => list.reduce((sum, p) => sum + (Number(p.item.price) || 0) * n, 0);
-  while (picks.length > 1 && cost(picks) > budget) {
-    const priciest = picks.reduce((a, b) => ((Number(b.item.price) || 0) > (Number(a.item.price) || 0) ? b : a));
-    picks.splice(picks.indexOf(priciest), 1);
-  }
-  const of = (kind) => picks.filter((p) => p.kind === kind).map((p) => ({ itemId: p.item.id, qty: n }));
-  return { menu: of('menu'), activities: of('activities') };
+  return { matches: withClosestPlans(closest), plans, tier: 'suggestions' };
 }
 
 export default function PlanResult() {
@@ -106,11 +125,12 @@ export default function PlanResult() {
   const { notify } = useToast();
   const [downloading, setDownloading] = useState(false);
   const venuesSnapshot = useVenuesStore();
+  const venuesLoaded = useVenuesLoadedStore();
 
   const params = location.state;
 
-  const { matches, tier } = useMemo(
-    () => (params ? pickMatches(params, getPublishedVenues()) : { matches: [], tier: 'exact' }),
+  const { matches, plans, tier } = useMemo(
+    () => (params ? pickMatches(params, getPublishedVenues()) : { matches: [], plans: {}, tier: 'exact' }),
     [params, venuesSnapshot],
   );
   const [pageIndex, setPageIndex] = useState(0);
@@ -124,14 +144,9 @@ export default function PlanResult() {
   }, [params, navigate]);
 
   useEffect(() => {
-    const init = {};
-    matches.forEach((venue) => {
-      init[venue.id] = buildSelection(venue, params?.people, params?.max);
-    });
-    setSelections(init);
+    setSelections(plans);
     setPageIndex(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches.length, params?.people, params?.max]);
+  }, [plans]);
 
   useEffect(() => {
     setLightboxIndex(null);
@@ -139,49 +154,59 @@ export default function PlanResult() {
 
   if (!params) return null;
 
+
+  if (!venuesLoaded) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div className="h-40 animate-pulse rounded-3xl bg-ink/5 dark:bg-white/5" />
+        <div className="h-16 animate-pulse rounded-2xl bg-ink/5 dark:bg-white/5" />
+        <div className="h-96 animate-pulse rounded-3xl bg-ink/5 dark:bg-white/5" />
+      </div>
+    );
+  }
+
   if (matches.length === 0) {
     return (
-      <div className="py-24 text-center">
-        <p className="text-lg font-semibold text-ink dark:text-white">No places matched your budget.</p>
-        <button onClick={() => navigate('/plan-outing/ballplan')} className="mt-4 text-brand hover:underline">
-          Try a different budget
+      <div className="mx-auto max-w-md py-20 text-center">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand/10 text-brand">
+          <SearchX size={28} />
+        </span>
+        <p className="font-display mt-5 text-2xl font-bold text-ink dark:text-white">No places fit this plan</p>
+        <p className="mt-2 text-sm text-ink/55 dark:text-white/55">Try a bigger budget, fewer people, or another location.</p>
+        <button
+          onClick={() => navigate('/plan-outing/ballplan')}
+          className="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-brand-dark"
+        >
+          <SlidersHorizontal size={15} /> Change my plan
         </button>
       </div>
     );
   }
 
-  const venue = matches[pageIndex];
+  const venue = matches[pageIndex] || matches[0];
   const labels = itemLabels(venue);
-  const venueSelection = selections[venue.id] || { menu: [], activities: [] };
+  // plans covers the first render, before the effect copies them in.
+  const selectionFor = (v) => selections[v.id] || plans[v.id] || { menu: [], activities: [] };
+  const venueSelection = selectionFor(venue);
 
   const updateQty = (kind, itemId, qty) => {
     setSelections((prev) => ({
       ...prev,
       [venue.id]: {
-        ...prev[venue.id],
-        [kind]: prev[venue.id][kind].map((s) => (s.itemId === itemId ? { ...s, qty } : s)),
+        ...venueSelection,
+        [kind]: venueSelection[kind].map((s) => (s.itemId === itemId ? { ...s, qty } : s)),
       },
     }));
   };
 
-  const resolveItems = (kind) => {
-    const pool = kind === 'menu' ? venue.menu : venue.activities;
-    return venueSelection[kind]
-      .map((s) => {
-        const found = pool.find((p) => p.id === s.itemId);
-        if (!found) return null;
-        return { ...found, qty: s.qty, kind };
-      })
-      .filter((i) => i && i.qty > 0);
-  };
-
-  const selectedMenu = resolveItems('menu');
-  const selectedActivities = resolveItems('activities');
-  const allSelected = [...selectedMenu, ...selectedActivities];
-
-  const total = allSelected.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const { selectedMenu, selectedActivities, allSelected, subtotal, fees, fee, total } = planCost(venue, venueSelection);
   const totalItemsCount = allSelected.reduce((sum, i) => sum + i.qty, 0);
   const savings = params.max - total;
+  const feesNote = fee > 0 ? fees.map((f) => `${f.label} ${f.percent}%`).join(' + ') : undefined;
+  const people = Number(params.people) || 0;
+  const locations = [].concat(params.location || []).filter(Boolean);
+  const categories = [].concat(params.category || []).filter(Boolean);
+  const goTo = (i) => setPageIndex((i + matches.length) % matches.length);
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -201,7 +226,7 @@ export default function PlanResult() {
             qty: item.qty,
             kind: item.kind,
           })),
-          subtotal: total,
+          subtotal,
           count: totalItemsCount,
         },
       ];
@@ -212,6 +237,7 @@ export default function PlanResult() {
         totalPrice: total,
         preparedFor: user?.email,
         budget: params.max,
+        feesNote,
       });
       console.log('[plan-result] downloaded PDF plan for', venue.name);
       reportPlanDownloaded({ venues: 1, items: totalItemsCount, total });
@@ -232,28 +258,95 @@ export default function PlanResult() {
   };
 
   const headline =
-    tier === 'exact'
-      ? `We found ${matches.length} place${matches.length > 1 ? 's' : ''} matching your budget.`
-      : "We couldn't find a match for what you're looking for.";
+    tier === 'exact' ? (
+      <>
+        We found <span className="text-brand-light">{matches.length}</span> place{matches.length > 1 ? 's' : ''} within your budget
+      </>
+    ) : (
+      "We couldn't find an exact match"
+    );
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="mb-5 flex items-center gap-2">
-        <BackButton />
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
-          <Sparkles size={16} />
-        </span>
-        <h1 className="font-display text-lg font-bold text-ink dark:text-white sm:text-xl">{headline}</h1>
-      </div>
+    <div className="mx-auto max-w-2xl pb-6">
+      {/* Summary */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-ink via-[#2a1a10] to-brand-dark p-5 text-white shadow-card-hover sm:p-6"
+      >
+        <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-brand-light/20 blur-3xl" />
+
+        <div className="relative flex items-center justify-between gap-3">
+          <BackButton className="!bg-white/10 !text-white backdrop-blur hover:!bg-white/20" />
+          <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white/85 backdrop-blur">
+            <Sparkles size={13} className="text-brand-light" /> BallPlan AI
+          </span>
+        </div>
+
+        <h1 className="font-display relative mt-5 text-2xl font-extrabold leading-tight sm:text-3xl">{headline}</h1>
+        <p className="relative mt-1.5 text-sm text-white/60">
+          {tier === 'exact'
+            ? `Each plan below${matches.some((m) => percentFees(m).length) ? ', taxes included,' : ''} comes to ${formatNaira(params.max)} or less.`
+            : 'Here are the closest options to what you asked for.'}
+        </p>
+
+        <div className="relative mt-4 flex flex-wrap gap-2">
+          <SummaryChip icon={Wallet}>{formatNaira(params.max)}</SummaryChip>
+          {people > 0 && (
+            <SummaryChip icon={Users}>
+              {people} {people === 1 ? 'person' : 'people'}
+            </SummaryChip>
+          )}
+          {locations.length > 0 && <SummaryChip icon={MapPin}>{locations.join(', ')}</SummaryChip>}
+          {categories.length > 0 && <SummaryChip icon={LayoutGrid}>{categories.join(', ')}</SummaryChip>}
+          <button
+            onClick={() => navigate('/plan-outing/ballplan')}
+            className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-ink transition hover:bg-cream"
+          >
+            <SlidersHorizontal size={13} /> Edit
+          </button>
+        </div>
+      </motion.div>
 
       {tier !== 'exact' && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3.5 text-sm text-amber-800 ring-1 ring-amber-200/60 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20">
           <Info size={16} className="mt-0.5 shrink-0" />
           <p>
             {tier === 'preference'
-              ? "Nothing fit your budget exactly, so here are places in your chosen category and location closest to it instead."
-              : "Nothing matched your budget or preferences, so here are our closest suggestions instead — they may not fit what you asked for."}
+              ? 'Nothing fits your budget exactly, so here are places in your chosen category and location closest to it instead.'
+              : 'Nothing matched your budget or preferences, so here are our closest suggestions instead. They may not fit what you asked for.'}
           </p>
+        </div>
+      )}
+
+      {/* Venue switcher */}
+      {matches.length > 1 && (
+        <div className="scrollbar-none -mx-4 mt-5 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+          {matches.map((m, i) => {
+            const active = i === pageIndex;
+            const mTotal = planCost(m, selectionFor(m)).total;
+            return (
+              <button
+                key={m.id}
+                onClick={() => setPageIndex(i)}
+                className={`flex shrink-0 snap-start items-center gap-2.5 rounded-2xl p-1.5 pr-4 text-left transition ${
+                  active
+                    ? 'bg-white shadow-card ring-2 ring-brand dark:bg-[#1c1c1e]'
+                    : 'bg-white/70 ring-1 ring-ink/5 hover:bg-white dark:bg-white/5 dark:ring-white/10 dark:hover:bg-white/10'
+                }`}
+              >
+                <ImageWithFallback src={coverImage(m)} seed={m.id} alt="" className="h-11 w-11 rounded-xl object-cover" />
+                <span className="min-w-0">
+                  <span className={`block max-w-[9rem] truncate text-sm font-bold ${active ? 'text-ink dark:text-white' : 'text-ink/70 dark:text-white/70'}`}>
+                    {m.name}
+                  </span>
+                  <span className={`block text-xs font-semibold ${active ? 'text-brand' : 'text-ink/45 dark:text-white/45'}`}>{formatNaira(mTotal)}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -263,19 +356,20 @@ export default function PlanResult() {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.3 }}
-          className="overflow-hidden rounded-3xl bg-white shadow-card-hover ring-1 ring-ink/5 dark:bg-[#1c1c1e] dark:ring-white/10"
+          transition={{ duration: 0.25 }}
+          className="mt-5 overflow-hidden rounded-3xl bg-white shadow-card-hover ring-1 ring-ink/5 dark:bg-[#1c1c1e] dark:ring-white/10"
         >
+          {/* Cover */}
           <div className="relative">
-            <div className="aspect-[16/9] cursor-pointer" onClick={() => setLightboxIndex(0)}>
+            <div className="aspect-[16/10] cursor-pointer sm:aspect-[16/9]" onClick={() => setLightboxIndex(0)}>
               <ImageWithFallback src={coverImage(venue)} seed={venue.id} alt={venue.name} className="h-full w-full object-cover" />
             </div>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/10" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/20" />
 
             {venue.hasVideo && (
               <button
                 onClick={() => notify(`Playing a walkthrough video of ${venue.name}...`, 'info')}
-                className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 text-white backdrop-blur-md transition hover:scale-110 hover:bg-white/35"
+                className="absolute left-1/2 top-[42%] flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 text-white backdrop-blur-md transition hover:scale-110 hover:bg-white/35"
                 aria-label="Play video"
               >
                 <span className="absolute inset-0 animate-pulse-ring rounded-full bg-white/40" />
@@ -283,124 +377,163 @@ export default function PlanResult() {
               </button>
             )}
 
-            <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-ink shadow backdrop-blur">
-              {venue.category}
-            </span>
-            <span className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-ink shadow backdrop-blur">
-              <Star size={13} className="fill-amber-400 text-amber-400" /> {venue.rating.toFixed(1)}
-            </span>
-
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4">
-              <h2 className="font-display text-2xl font-extrabold text-white drop-shadow-sm">{venue.name}</h2>
-              <p className="flex items-center gap-1 text-sm text-white/85">
-                <MapPin size={13} /> {venue.location}
-              </p>
+            <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
+              <span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-ink shadow backdrop-blur">{venue.category}</span>
+              <div className="flex items-center gap-2">
+                {matches.length > 1 && (
+                  <span className="rounded-full bg-black/40 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">
+                    {pageIndex + 1} / {matches.length}
+                  </span>
+                )}
+                <span className="flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-ink shadow backdrop-blur">
+                  <Star size={13} className="fill-amber-400 text-amber-400" /> {(venue.rating || 0).toFixed(1)}
+                </span>
+              </div>
             </div>
 
-            {venue.gallery.length > 1 && (
-              <div className="absolute bottom-3 right-3 flex gap-1.5">
-                {venue.gallery.slice(0, 4).map((src, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setLightboxIndex(i)}
-                    className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border-2 border-white/80 shadow transition hover:scale-110"
-                  >
-                    <ImageWithFallback src={src} seed={`${venue.id}-${i}`} alt="" className="h-full w-full object-cover" />
-                    {i === 3 && venue.gallery.length > 4 && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[10px] font-bold text-white">
-                        +{venue.gallery.length - 3}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
+            {matches.length > 1 && (
+              <>
+                <button
+                  onClick={() => goTo(pageIndex - 1)}
+                  aria-label="Previous place"
+                  className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow backdrop-blur transition hover:bg-white"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  onClick={() => goTo(pageIndex + 1)}
+                  aria-label="Next place"
+                  className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow backdrop-blur transition hover:bg-white"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </>
             )}
+
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 sm:p-5">
+              <div className="pointer-events-none min-w-0">
+                <h2 className="font-display truncate text-2xl font-extrabold text-white drop-shadow-sm sm:text-3xl">{venue.name}</h2>
+                <p className="mt-0.5 flex items-center gap-1 text-sm text-white/85">
+                  <MapPin size={13} className="shrink-0" /> <span className="truncate">{venue.location}</span>
+                </p>
+              </div>
+              {venue.gallery.length > 1 && (
+                <div className="flex shrink-0 gap-1.5">
+                  {venue.gallery.slice(0, 3).map((src, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setLightboxIndex(i)}
+                      className="relative h-10 w-10 overflow-hidden rounded-lg border-2 border-white/80 shadow transition hover:scale-110"
+                    >
+                      <ImageWithFallback src={src} seed={`${venue.id}-${i}`} alt="" className="h-full w-full object-cover" />
+                      {i === 2 && venue.gallery.length > 3 && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[10px] font-bold text-white">
+                          +{venue.gallery.length - 2}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="p-5 sm:p-6">
-            <p className="text-sm leading-relaxed text-ink/55 dark:text-white/55">{venue.description}</p>
+            {venue.description && (
+              <p className="line-clamp-3 text-sm leading-relaxed text-ink/60 dark:text-white/60">{venue.description}</p>
+            )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 onClick={() => openDirections(venue.address)}
-                className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-dark"
+                className="flex items-center gap-1.5 rounded-full bg-brand/10 px-3.5 py-2 text-xs font-bold text-brand transition hover:bg-brand hover:text-white"
               >
-                Direction
+                <Navigation size={13} /> Directions
               </button>
-              <span className="text-sm text-ink/50 dark:text-white/50">
-                from{' '}
-                <span className="font-bold text-brand">{formatFromPrice(venue)}</span>
+              <button
+                onClick={() => navigate(`/details/${venue.id}`)}
+                className="flex items-center gap-1.5 rounded-full bg-ink/5 px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-ink hover:text-white dark:bg-white/10 dark:text-white dark:hover:bg-white dark:hover:text-ink"
+              >
+                <ExternalLink size={13} /> View place
+              </button>
+              <span className="flex items-center rounded-full px-1 text-xs text-ink/45 dark:text-white/45">
+                from&nbsp;<span className="font-bold text-ink/70 dark:text-white/70">{formatFromPrice(venue)}</span>
               </span>
             </div>
 
-            {params.people > 0 && allSelected.length > 0 && (
-              <p className="mt-5 flex items-center gap-1.5 text-xs font-semibold text-ink/50 dark:text-white/50">
-                <Users size={14} className="text-brand" />
-                Planned for {params.people} {params.people === 1 ? 'person' : 'people'}: one of each pick per person. Adjust the
-                quantities below.
-              </p>
+            {/* Plan */}
+            <div className="mt-6 flex items-center justify-between gap-3">
+              <h3 className="font-display text-xl font-bold text-ink dark:text-white">Your plan</h3>
+              {people > 0 && allSelected.length > 0 && (
+                <span className="flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
+                  <Users size={13} /> For {people} {people === 1 ? 'person' : 'people'}
+                </span>
+              )}
+            </div>
+            {people > 0 && allSelected.length > 0 && (
+              <p className="mt-1 text-xs text-ink/45 dark:text-white/45">One of each per person. Change the quantities to suit you.</p>
             )}
+
             <SwapOrder swap={labels.activitiesFirst}>
-            {selectedMenu.length > 0 && (
-              <div className="mt-6">
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 text-amber-600">
-                    <UtensilsCrossed size={14} />
-                  </span>
-                  <h3 className="text-sm font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">{labels.menu} Picks</h3>
-                </div>
-                <div className="space-y-3">
+              {selectedMenu.length > 0 && (
+                <PlanGroup icon={UtensilsCrossed} tone="bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400" title={labels.menu}>
                   {selectedMenu.map((item) => (
                     <ItemRow key={item.id} item={item} onChangeQty={(qty) => updateQty('menu', item.id, qty)} />
                   ))}
-                </div>
-              </div>
-            )}
-
-            {selectedActivities.length > 0 && (
-              <div className="mt-6">
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-100 text-sky-600">
-                    <Ticket size={14} />
-                  </span>
-                  <h3 className="text-sm font-bold uppercase tracking-wide text-ink/50 dark:text-white/50">{labels.activities} Picks</h3>
-                </div>
-                <div className="space-y-3">
+                </PlanGroup>
+              )}
+              {selectedActivities.length > 0 && (
+                <PlanGroup icon={Ticket} tone="bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400" title={labels.activities}>
                   {selectedActivities.map((item) => (
                     <ItemRow key={item.id} item={item} onChangeQty={(qty) => updateQty('activities', item.id, qty)} />
                   ))}
-                </div>
-              </div>
-            )}
+                </PlanGroup>
+              )}
             </SwapOrder>
 
-            <div className="mt-6 grid grid-cols-3 gap-2.5 border-t border-ink/10 pt-5 dark:border-white/10">
-              <StatPill label="Total" value={formatNaira(total)} tone="brand" />
-              <StatPill label="Budget" value={formatNaira(params.max)} tone="ink" />
-              <StatPill
-                label={savings >= 0 ? 'Savings' : 'Over budget'}
-                value={formatNaira(Math.abs(savings))}
-                tone={savings >= 0 ? 'green' : 'red'}
-              />
+            {/* Budget */}
+            <div className="mt-6 rounded-2xl bg-cream p-4 dark:bg-white/5 sm:p-5">
+              <div className="space-y-1.5 text-sm">
+                <Row label={`Subtotal · ${totalItemsCount} item${totalItemsCount === 1 ? '' : 's'}`} value={formatNaira(subtotal)} />
+                {fee > 0 &&
+                  fees.map((f) => (
+                    <Row key={f.label} label={`${f.label} (${f.percent}%)`} value={formatNaira(Math.round((subtotal * f.percent) / 100))} />
+                  ))}
+              </div>
+              <div className="mt-3 flex items-end justify-between border-t border-ink/10 pt-3 dark:border-white/10">
+                <span className="text-sm font-semibold text-ink/60 dark:text-white/60">Total</span>
+                <motion.span
+                  key={total}
+                  initial={{ scale: 0.92, opacity: 0.6 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="font-display text-2xl font-extrabold text-ink dark:text-white"
+                >
+                  {formatNaira(total)}
+                </motion.span>
+              </div>
+              <BudgetMeter total={total} budget={params.max} />
+              <div className="mt-2 flex items-center justify-between text-xs">
+                <span className="text-ink/45 dark:text-white/45">Budget {formatNaira(params.max)}</span>
+                <span className={`font-bold ${savings >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}>
+                  {savings >= 0 ? `${formatNaira(savings)} left` : `${formatNaira(-savings)} over budget`}
+                </span>
+              </div>
             </div>
-            <p className="mt-2 text-center text-xs text-ink/35 dark:text-white/35">
-              {totalItemsCount} item{totalItemsCount === 1 ? '' : 's'} selected · prices are 98% accurate
-            </p>
+            <p className="mt-2 text-center text-[11px] text-ink/35 dark:text-white/35">Prices are 98% accurate and may change at the venue.</p>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
               <motion.button
-                whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={handleAddToCart}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-brand py-3.5 text-sm font-bold text-brand transition hover:bg-brand hover:text-white"
+                disabled={allSelected.length === 0}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-brand py-3.5 text-sm font-bold text-brand transition hover:bg-brand hover:text-white disabled:opacity-50"
               >
                 <ShoppingBag size={16} /> Add to My Plan
               </motion.button>
               <motion.button
-                whileHover={{ scale: downloading ? 1 : 1.02 }}
                 whileTap={{ scale: downloading ? 1 : 0.98 }}
                 onClick={handleDownload}
-                disabled={downloading}
+                disabled={downloading || allSelected.length === 0}
                 className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-brand to-brand-dark py-3.5 text-sm font-bold text-white shadow-soft transition hover:brightness-105 disabled:opacity-70"
               >
                 {downloading ? (
@@ -409,7 +542,7 @@ export default function PlanResult() {
                   </>
                 ) : (
                   <>
-                    <Download size={16} /> Download
+                    <Download size={16} /> Download plan
                   </>
                 )}
               </motion.button>
@@ -418,31 +551,50 @@ export default function PlanResult() {
         </motion.div>
       </AnimatePresence>
 
-      {matches.length > 1 && (
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          {matches.map((m, i) => (
-            <button
-              key={m.id}
-              onClick={() => setPageIndex(i)}
-              title={m.name}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold transition ${
-                i === pageIndex
-                  ? 'scale-105 bg-gradient-to-br from-brand to-brand-dark text-white shadow-soft'
-                  : 'bg-white text-ink/50 shadow-card hover:text-ink dark:bg-[#1c1c1e] dark:text-white/50 dark:hover:text-white'
-              }`}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
-      )}
+      <Lightbox images={venue.gallery} index={lightboxIndex} onClose={() => setLightboxIndex(null)} onChange={setLightboxIndex} />
+    </div>
+  );
+}
 
-      <Lightbox
-        images={venue.gallery}
-        index={lightboxIndex}
-        onClose={() => setLightboxIndex(null)}
-        onChange={setLightboxIndex}
-      />
+// The chosen items for a venue and what they cost, fees included.
+function planCost(venue, selection) {
+  const resolve = (kind) => {
+    const pool = kind === 'menu' ? venue.menu : venue.activities;
+    return (selection[kind] || [])
+      .map((s) => {
+        const found = pool.find((p) => p.id === s.itemId);
+        return found ? { ...found, qty: s.qty, kind } : null;
+      })
+      .filter((i) => i && i.qty > 0);
+  };
+  const selectedMenu = resolve('menu');
+  const selectedActivities = resolve('activities');
+  const allSelected = [...selectedMenu, ...selectedActivities];
+  const subtotal = allSelected.reduce((sum, i) => sum + (Number(i.price) || 0) * i.qty, 0);
+  const fees = percentFees(venue);
+  const fee = feeAmount(subtotal, fees);
+  return { selectedMenu, selectedActivities, allSelected, subtotal, fees, fee, total: subtotal + fee };
+}
+
+function SummaryChip({ icon: Icon, children }) {
+  return (
+    <span className="flex max-w-full items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90 ring-1 ring-white/10 backdrop-blur">
+      <Icon size={13} className="shrink-0 text-brand-light" />
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+function PlanGroup({ icon: Icon, tone, title, children }) {
+  return (
+    <div className="mt-5">
+      <div className="mb-2.5 flex items-center gap-2">
+        <span className={`flex h-6 w-6 items-center justify-center rounded-full ${tone}`}>
+          <Icon size={12} />
+        </span>
+        <h4 className="text-xs font-bold uppercase tracking-wider text-ink/45 dark:text-white/45">{title}</h4>
+      </div>
+      <div className="space-y-2.5">{children}</div>
     </div>
   );
 }
@@ -451,31 +603,45 @@ function ItemRow({ item, onChangeQty }) {
   return (
     <motion.div
       layout
-      whileHover={{ y: -2 }}
-      className="flex items-center gap-4 rounded-2xl border border-ink/8 bg-gradient-to-r from-cream/60 to-transparent p-3 transition-shadow hover:shadow-card dark:border-white/10 dark:from-white/5"
+      className="flex items-center gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-ink/[0.07] transition-shadow hover:shadow-card dark:bg-white/[0.03] dark:ring-white/10 sm:gap-4 sm:p-3"
     >
-      <ImageWithFallback src={item.image} seed={item.id} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+      <ImageWithFallback src={item.image} seed={item.id} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-ink dark:text-white">{item.name}</p>
-        <QuantityStepper value={item.qty} onChange={onChangeQty} min={0} size="sm" />
+        {item.desc ? (
+          <p className="truncate text-xs text-ink/45 dark:text-white/45">{item.desc}</p>
+        ) : (
+          <p className="text-xs text-ink/45 dark:text-white/45">{formatItemPrice(item.price)} each</p>
+        )}
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <QuantityStepper value={item.qty} onChange={onChangeQty} min={0} size="sm" />
+          <span className="shrink-0 text-sm font-extrabold text-brand">{formatItemPrice(item.price * item.qty)}</span>
+        </div>
       </div>
-      <span className="shrink-0 font-bold text-brand">{formatItemPrice(item.price * item.qty)}</span>
     </motion.div>
   );
 }
 
-const TONES = {
-  brand: 'bg-brand/10 text-brand',
-  ink: 'bg-ink/5 text-ink dark:bg-white/10 dark:text-white',
-  green: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
-  red: 'bg-red-50 text-red-500 dark:bg-red-500/15 dark:text-red-400',
-};
-
-function StatPill({ label, value, tone }) {
+function Row({ label, value }) {
   return (
-    <div className={`rounded-2xl px-3 py-3 text-center ${TONES[tone]}`}>
-      <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{label}</p>
-      <p className="mt-0.5 truncate text-sm font-extrabold sm:text-base">{value}</p>
+    <div className="flex items-center justify-between gap-3 text-ink/60 dark:text-white/60">
+      <span className="truncate">{label}</span>
+      <span className="font-semibold text-ink/80 dark:text-white/80">{value}</span>
+    </div>
+  );
+}
+
+function BudgetMeter({ total, budget }) {
+  const pct = budget > 0 ? Math.min(100, (total / budget) * 100) : 0;
+  const over = total > budget;
+  return (
+    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-ink/10 dark:bg-white/10">
+      <motion.div
+        initial={false}
+        animate={{ width: `${pct}%` }}
+        transition={{ type: 'spring', stiffness: 120, damping: 20 }}
+        className={`h-full rounded-full ${over ? 'bg-gradient-to-r from-red-400 to-red-500' : 'bg-gradient-to-r from-emerald-400 to-emerald-500'}`}
+      />
     </div>
   );
 }

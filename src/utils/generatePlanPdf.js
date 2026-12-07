@@ -91,7 +91,9 @@ function paintPageBackground(doc, pageWidth, pageHeight) {
   doc.rect(0, 0, pageWidth, pageHeight, 'F');
 }
 
-export async function downloadPlanPdf({ sections, groupLabel, totalItems, totalPrice, preparedFor, budget }) {
+// feesNote (optional), e.g. "VAT 7.5%": percentage fees included in
+// totalPrice, shown on the total line.
+export async function downloadPlanPdf({ sections, groupLabel, totalItems, totalPrice, preparedFor, budget, feesNote }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -259,7 +261,11 @@ export async function downloadPlanPdf({ sections, groupLabel, totalItems, totalP
   doc.setTextColor(255, 255, 255);
   doc.setFont('times', 'bold');
   doc.setFontSize(13);
-  doc.text(`Plan Total — ${totalItems} item${totalItems === 1 ? '' : 's'}`, margin + 18, cursorY + 32);
+  doc.text(
+    `Plan Total — ${totalItems} item${totalItems === 1 ? '' : 's'}${feesNote ? ` (incl. ${feesNote})` : ''}`,
+    margin + 18,
+    cursorY + 32,
+  );
   const totalText = money(totalPrice, { bold: true });
   doc.setFontSize(19);
   doc.text(totalText, pageWidth - margin - 18, cursorY + 33, { align: 'right' });
