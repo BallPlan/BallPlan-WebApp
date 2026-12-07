@@ -31,6 +31,7 @@ import {
 import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import MediaMigrationSection from '../components/MediaMigrationSection';
+import CloudinaryCleanupSection from '../components/CloudinaryCleanupSection';
 import { useUrlState } from '../../shared/navigation';
 
 // Support's Settings nav is deliberately smaller than admin's: just
@@ -554,7 +555,12 @@ export default function Settings() {
         {tab === 'profile' && <ProfileSection />}
         {tab === 'security' && isOwner && <SecuritySection />}
         {tab === 'team' && <StaffSection role="agent" roleLabel="Agent" emailPlaceholder="agent@ballplan.net" />}
-        {tab === 'storage' && isOwner && <MediaMigrationSection />}
+        {tab === 'storage' && isOwner && (
+          <>
+            <MediaMigrationSection />
+            <CloudinaryCleanupSection />
+          </>
+        )}
         {tab === 'support' && isOwner && <StaffSection role="support" roleLabel="Support" emailPlaceholder="support@ballplan.net" />}
       </div>
     </div>
