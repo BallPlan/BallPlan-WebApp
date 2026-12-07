@@ -10,6 +10,7 @@ import VenueGallery from '../components/VenueGallery';
 import MediaView from '../components/MediaView';
 import { isVideoUrl } from '../utils/uploadMedia';
 import { groupBySection } from '../utils/itemSections';
+import { STICKY_BAR_CLASS, scrollToListStart } from '../utils/stickyBar';
 import MenuItemCard from '../components/MenuItemCard';
 import MenuItemModal from '../components/MenuItemModal';
 import ReportPriceModal from '../components/ReportPriceModal';
@@ -80,6 +81,10 @@ export default function Details() {
   const [lightboxIndex, setLightboxIndex] = useState(null);
   // Chosen category per tab ({ Menu: 'Drinks', Activities: … }); unset = first.
   const [sectionPick, setSectionPick] = useState({});
+  // The category buttons stay on screen while scrolling the items; picking
+  // one from further down shows that category from its first item.
+  const sectionBarRef = useRef(null);
+  const itemsRef = useRef(null);
   useEffect(() => setSectionPick({}), [id]);
   const [reportItem, setReportItem] = useState(null);
   const [detailItem, setDetailItem] = useState(null);
@@ -138,14 +143,18 @@ export default function Details() {
     return (
       <div>
         {sections.length > 1 && (
-          <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div ref={sectionBarRef} className={`${STICKY_BAR_CLASS} mb-3`}>
+          <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
             {groups.map((g) => {
               const selected = g === active;
               return (
                 <button
                   key={g.key}
                   type="button"
-                  onClick={() => setSectionPick((p) => ({ ...p, [tabKey]: g.key }))}
+                  onClick={() => {
+                    setSectionPick((p) => ({ ...p, [tabKey]: g.key }));
+                    scrollToListStart(itemsRef.current, sectionBarRef.current);
+                  }}
                   aria-pressed={selected}
                   className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
                     selected
@@ -158,8 +167,9 @@ export default function Details() {
               );
             })}
           </div>
+          </div>
         )}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div ref={itemsRef} className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((item) => (
             <MenuItemCard
               key={item.id}

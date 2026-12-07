@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Wallet, X } from 'lucide-react';
 import CategoryTabs from '../components/CategoryTabs';
@@ -8,11 +8,21 @@ import { useVenuesStore, useVenuesLoadedStore, getPublishedVenues } from '../lib
 import { formatNaira } from '../utils/currency';
 import { useBudget } from '../context/BudgetContext';
 import { useCart } from '../context/CartContext';
+import { STICKY_BAR_CLASS, scrollToListStart } from '../utils/stickyBar';
 
 export default function Home() {
   const [tab, setTab] = useState('All');
   const { budget, budgetActive, clearBudget } = useBudget();
   const { totalPrice } = useCart();
+  const barRef = useRef(null);
+  const listRef = useRef(null);
+
+  // The category bar stays on screen while scrolling; picking a category
+  // from further down shows that category's list from the start.
+  const pickTab = (next) => {
+    setTab(next);
+    scrollToListStart(listRef.current, barRef.current);
+  };
 
   const venuesSnapshot = useVenuesStore(); // subscribe so publish/edit/delete in admin re-renders this page live
   const loaded = useVenuesLoadedStore();
@@ -51,11 +61,11 @@ export default function Home() {
         </motion.div>
       )}
 
-      <div data-tour="categories">
-        <CategoryTabs active={tab} onChange={setTab} />
+      <div ref={barRef} data-tour="categories" className={`${STICKY_BAR_CLASS} -mt-2`}>
+        <CategoryTabs active={tab} onChange={pickTab} />
       </div>
 
-      <div className="mt-6 mb-6">
+      <div ref={listRef} className="mt-4 mb-6">
         <p className="text-sm font-semibold text-brand">Curated for you</p>
         <h1 className="font-display mt-1 text-2xl font-extrabold text-ink dark:text-white sm:text-3xl">What are you in the mood for?</h1>
       </div>
