@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { supabase, onSignedIn } from './supabaseClient';
 import { cheapestItemPrice } from '../../utils/fromPrice';
 import { fetchAllRows } from '../../utils/fetchAllRows';
+import { clearPhotosFlag } from '../../utils/photosMissing';
 
 const ROLE_LABELS = { owner: 'Admin', support: 'Support', agent: 'Agent', customer: 'User' };
 
@@ -241,7 +242,8 @@ export async function addVenue(venue) {
 }
 
 export async function updateVenue(id, venue) {
-  const { error } = await supabase.from('venues').update(venueColumns(venue)).eq('id', id);
+  const columns = clearPhotosFlag(getVenueById(id), venue, venueColumns(venue));
+  const { error } = await supabase.from('venues').update(columns).eq('id', id);
   if (error) throw error;
   await syncVenueItems(id, venue);
   await fetchAll();

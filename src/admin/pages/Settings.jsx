@@ -32,6 +32,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import MediaMigrationSection from '../components/MediaMigrationSection';
 import CloudinaryCleanupSection from '../components/CloudinaryCleanupSection';
+import PhotoRepairSection from '../components/PhotoRepairSection';
 import { useUrlState } from '../../shared/navigation';
 
 // Support's Settings nav is deliberately smaller than admin's: just
@@ -558,6 +559,7 @@ export default function Settings() {
         {tab === 'storage' && isOwner && (
           <>
             <MediaMigrationSection />
+            <PhotoRepairSection />
             <CloudinaryCleanupSection />
           </>
         )}

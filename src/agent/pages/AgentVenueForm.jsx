@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { BackButton, useGoBack } from '../../shared/navigation';
 import { motion } from 'framer-motion';
-import { Plus, Trash2, ImagePlus, Save, Eye, Loader2 } from 'lucide-react';
+import { Plus, Trash2, ImagePlus, Save, Eye, Loader2, ImageOff } from 'lucide-react';
 import { getVenueById, getVenues, addVenue, updateVenue, getCategories, useVenuesStore } from '../lib/agentData';
 import { useToast } from '../../context/ToastContext';
 import { integerInputProps } from '../../utils/integerInput';
@@ -16,10 +16,11 @@ import { rankSections, mergeSuggestions } from '../../utils/itemSections';
 import SectionInput from '../../components/SectionInput';
 import { useActiveUploads } from '../../utils/uploadMedia';
 import { useVenueDraft } from '../../utils/useVenueDraft';
+import { useLostMedia } from '../../utils/lostMedia';
 import { AutosaveStatus, DraftBanners, DraftLoading } from '../../components/VenueDraftNotices';
 import ConfirmDialog from '../../admin/components/ConfirmDialog';
 import { useAgentAuth } from '../context/AgentAuthContext';
-import { validateVenue, arrangeMedia, sectionTooLong, SECTION_TOO_LONG_MSG } from '../../admin/lib/venueValidation';
+import { validateVenue, arrangeMedia, sectionTooLong, SECTION_TOO_LONG_MSG, LOST_PHOTO_MSG } from '../../admin/lib/venueValidation';
 import { itemLabels } from '../../utils/itemLabels';
 import { celebrateStreak } from '../lib/streakData';
 import SwapOrder from '../../components/SwapOrder';
@@ -302,8 +303,20 @@ export default function AgentVenueForm() {
   const addFee = () => setVenue((v) => ({ ...v, hiddenFees: [...v.hiddenFees, { label: '', amount: '' }] }));
   const removeFee = (i) => setVenue((v) => ({ ...v, hiddenFees: v.hiddenFees.filter((_, idx) => idx !== i) }));
 
-  const validation = useMemo(() => validateVenue(venue), [venue]);
-  const err = showErrors ? validation.errors : { gallery: {}, menu: {}, activities: {}, fees: {} };
+  // Lost photos (deleted from storage) are outlined in red as soon as the
+  // form opens. Lost menu/activity photos block saving; lost main/gallery
+  // photos are only flagged.
+  const lost = useLostMedia(supabase);
+  const validation = useMemo(
+    () =>
+      validateVenue(venue, {
+        lost,
+        photosToAdd: saved?.photos_missing || 0,
+        savedMedia: saved ? [saved.hero, ...(saved.gallery || [])] : [],
+      }),
+    [venue, lost, saved],
+  );
+  const err = showErrors ? validation.errors : validation.photoErrors;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -313,6 +326,10 @@ export default function AgentVenueForm() {
         `Please wait — ${uploadsInProgress} photo/video upload${uploadsInProgress > 1 ? 's are' : ' is'} still in progress.`,
         'warning',
       );
+      return;
+    }
+    if (isEdit && lost === null) {
+      notify('Still checking this venue’s photos. Try again in a moment.', 'warning');
       return;
     }
     if (!validation.valid) {
@@ -379,6 +396,32 @@ export default function AgentVenueForm() {
       </div>
 
       <DraftBanners draft={draft} isEdit={isEdit} onStartOver={() => setConfirmStartOver(true)} />
+      {(validation.itemPhotoProblems > 0 || validation.venuePhotoProblems > 0) && (
+        <div className="mb-5 flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">
+          <ImageOff size={17} className="mt-0.5 shrink-0" />
+          <div className="space-y-1">
+            <p>Some photos on this venue were lost from our storage. They’re outlined in red below.</p>
+            {validation.itemPhotoProblems > 0 && (
+              <p>
+                <span className="font-bold">
+                  {validation.itemPhotoProblems} {labels.menuItem}/{labels.activityItem} photo
+                  {validation.itemPhotoProblems === 1 ? ' needs' : 's need'} replacing.
+                </span>{' '}
+                You can’t save until each one has a new photo.
+              </p>
+            )}
+            {validation.venuePhotoProblems > 0 && (
+              <p>
+                <span className="font-bold">
+                  {validation.venuePhotoProblems} venue photo{validation.venuePhotoProblems === 1 ? '' : 's'} (main or gallery)
+                  {validation.venuePhotoProblems === 1 ? ' needs' : ' need'} replacing.
+                </span>{' '}
+                Please add new ones when you can. This doesn’t stop you saving.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <ConfirmDialog
         open={confirmStartOver}
         title={isEdit ? 'Use the last saved version?' : 'Start from scratch?'}
@@ -549,7 +592,7 @@ export default function AgentVenueForm() {
               <h2 className="text-sm font-bold uppercase tracking-wide text-ink/40 dark:text-white/40">Media</h2>
               <Field label="Main photo (shown on the home page)" required>
                 <div className="mt-1">
-                  <div data-invalid={err.hero ? '' : undefined}>
+                  <div data-invalid={err.hero && err.hero !== LOST_PHOTO_MSG ? '' : undefined}>
                     <MediaInput
                       client={supabase}
                       value={venue.hero}
@@ -566,7 +609,7 @@ export default function AgentVenueForm() {
                 {venue.gallery.map((url, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <div className="flex-1">
-                      <div data-invalid={err.gallery[i] ? '' : undefined}>
+                      <div data-invalid={err.gallery[i] && err.gallery[i] !== LOST_PHOTO_MSG ? '' : undefined}>
                         <MediaInput
                           client={supabase}
                           value={url}
@@ -590,6 +633,11 @@ export default function AgentVenueForm() {
               >
                 <ImagePlus size={15} /> Add photo/video
               </button>
+              {err.photosToAdd && (
+                <div className="mt-2 rounded-xl border-2 border-red-400 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 dark:bg-red-500/10 dark:text-red-300">
+                  {err.photosToAdd}
+                </div>
+              )}
             </section>
 
             <AiFillPanel client={supabase} venue={venue} setVenue={setVenue} labels={labels} />

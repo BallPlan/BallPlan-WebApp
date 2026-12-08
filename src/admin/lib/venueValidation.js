@@ -6,6 +6,9 @@
 import { isValidNigeriaPhone } from '../../components/NigeriaPhoneInput';
 import { itemLabels } from '../../utils/itemLabels';
 import { isVideoUrl } from '../../utils/uploadMedia';
+import { isLostPhoto } from '../../utils/lostMedia';
+
+export const LOST_PHOTO_MSG = 'This photo was lost. Upload a new one.';
 
 /**
  * The venue's main photo and gallery as they're saved: the main picture is
@@ -37,7 +40,7 @@ export const MAX_SECTION_WORDS = 2;
 export const sectionTooLong = (section) => String(section ?? '').trim().split(/\s+/).filter(Boolean).length > MAX_SECTION_WORDS;
 export const SECTION_TOO_LONG_MSG = 'Category must be 1–2 words (e.g. Food, Rides). Put longer text in the description.';
 
-function itemErrors(item, sectionOptional, freeAllowed) {
+function itemErrors(item, sectionOptional, freeAllowed, lost) {
   const e = {};
   if (blank(item.name)) e.name = 'Name required';
   if (freeAllowed) {
@@ -49,11 +52,26 @@ function itemErrors(item, sectionOptional, freeAllowed) {
   }
   else if (sectionTooLong(item.section)) e.section = SECTION_TOO_LONG_MSG;
   if (blank(item.image)) e.image = 'Image required';
+  else if (isLostPhoto(lost, item.image)) e.image = LOST_PHOTO_MSG;
   return e;
 }
 
-export function validateVenue(venue) {
+/**
+ * @param venue the form
+ * @param opts.lost          lost photo file names (utils/lostMedia), or null
+ * @param opts.photosToAdd   main/gallery photos this venue lost that were
+ *                           already taken out (venues.photos_missing)
+ * @param opts.savedMedia    the venue's main/gallery links as last saved
+ * Returns errors (shown after pressing Save) and photoErrors: just the
+ * photo problems, which the form shows as soon as it opens.
+ */
+export function validateVenue(venue, { lost = null, photosToAdd = 0, savedMedia = [] } = {}) {
   const errors = { gallery: {}, menu: {}, activities: {}, fees: {} };
+  const photoErrors = { gallery: {}, menu: {}, activities: {}, fees: {} };
+  // Lost main/gallery photos are only flagged (the venue can still be
+  // saved); lost menu/activity item photos block saving.
+  let venuePhotoProblems = 0;
+  let itemPhotoProblems = 0;
   const summary = [];
 
   if (blank(venue.name)) errors.name = 'Venue name required';
@@ -87,11 +105,34 @@ export function validateVenue(venue) {
       : 'Add a main photo of the venue';
     summary.push('main photo');
   }
+  if (!errors.hero && isLostPhoto(lost, venue.hero)) {
+    errors.hero = photoErrors.hero = LOST_PHOTO_MSG;
+    venuePhotoProblems += 1;
+  }
+  let lostGallery = 0;
   (venue.gallery || []).forEach((g, i) => {
     if (blank(g)) errors.gallery[i] = 'Add a photo/video or remove this row';
+    else if (isLostPhoto(lost, g)) {
+      errors.gallery[i] = photoErrors.gallery[i] = LOST_PHOTO_MSG;
+      lostGallery += 1;
+    }
   });
-  const emptyRows = Object.keys(errors.gallery).length;
+  const emptyRows = Object.keys(errors.gallery).length - lostGallery;
   if (emptyRows) summary.push(`${emptyRows} empty photo/video row${emptyRows > 1 ? 's' : ''}`);
+  venuePhotoProblems += lostGallery;
+
+  // Photos this venue lost that were taken out earlier: a reminder to add
+  // that many new photos (main or gallery). It doesn't block saving.
+  if (photosToAdd > 0) {
+    const before = new Set(savedMedia.filter(Boolean));
+    const added = [venue.hero, ...(venue.gallery || [])].filter((u) => !blank(u) && !before.has(u) && !isLostPhoto(lost, u)).length;
+    const left = photosToAdd - added;
+    if (left > 0) {
+      errors.photosToAdd = photoErrors.photosToAdd =
+        `This venue lost ${photosToAdd} photo${photosToAdd > 1 ? 's' : ''}. Please add ${left} more new photo${left > 1 ? 's' : ''} (main photo or gallery).`;
+      venuePhotoProblems += left;
+    }
+  }
 
   // Items: every row in use needs name, price, category and image.
   const L = itemLabels(venue);
@@ -101,10 +142,14 @@ export function validateVenue(venue) {
   ].forEach(([key, noun]) => {
     (venue[key] || []).forEach((item, i) => {
       if (!itemInUse(item)) return;
-      const e = itemErrors(item, L.sectionOptional, L.freeAllowed);
+      const e = itemErrors(item, L.sectionOptional, L.freeAllowed, lost);
+      if (e.image) {
+        photoErrors[key][i] = { image: e.image };
+        itemPhotoProblems += 1;
+      }
       if (Object.keys(e).length) {
         errors[key][i] = e;
-        const missing = Object.values(e).map((m) => m.replace(' required', '').toLowerCase());
+        const missing = Object.values(e).map((m) => (m === LOST_PHOTO_MSG ? 'lost photo' : m.replace(' required', '').toLowerCase()));
         summary.push(`${noun} “${item.name?.trim() || `#${i + 1}`}” (${missing.join(', ')})`);
       }
     });
@@ -132,5 +177,5 @@ export function validateVenue(venue) {
     }
   });
 
-  return { errors, summary, valid: summary.length === 0 };
+  return { errors, photoErrors, venuePhotoProblems, itemPhotoProblems, summary, valid: summary.length === 0 };
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, Search, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Trash2, Search, Loader2, CheckCircle2, AlertTriangle, RotateCcw } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -35,7 +35,7 @@ const thumb = (f) =>
     .replace(/\.(mp4|webm|mov|m4v|ogv)$/i, '.jpg');
 
 export default function CloudinaryCleanupSection() {
-  const [busy, setBusy] = useState(''); // '' | 'checking' | 'deleting'
+  const [busy, setBusy] = useState(''); // '' | 'checking' | 'deleting' | 'restoring'
   const [found, setFound] = useState(null); // check result
   const [progress, setProgress] = useState(null); // { done, total }
   const [result, setResult] = useState(null); // { ok, message }
@@ -88,6 +88,46 @@ export default function CloudinaryCleanupSection() {
     }
   };
 
+  // Brings back files the database still uses that are missing from
+  // Cloudinary (from Cloudinary's backup), a few hundred per call.
+  const restoreMissing = async () => {
+    setBusy('restoring');
+    setResult(null);
+    let restored = 0;
+    let failed = 0;
+    let missing = null;
+    let error = '';
+    try {
+      for (let round = 0; round < 20; round += 1) {
+        const out = await callCleanup({ mode: 'restore' });
+        if (missing === null) missing = out.missing;
+        restored += out.restored || 0;
+        failed = out.failed || 0;
+        error = out.error || error;
+        setProgress({ done: restored, total: missing });
+        if (!out.remaining || !out.restored) break;
+      }
+      if (!missing) {
+        setResult({ ok: true, message: 'No files are missing. Every photo the database uses is on Cloudinary.' });
+      } else {
+        setResult({
+          ok: failed === 0 && restored >= missing,
+          message:
+            `Restored ${restored} of ${missing} missing file${missing === 1 ? '' : 's'}.` +
+            (restored < missing
+              ? ` The rest couldn’t be restored (Cloudinary said: “${error || 'not found'}”). If Backup isn’t turned on in your Cloudinary settings, those files can’t be brought back and need to be uploaded again.`
+              : ''),
+        });
+      }
+      setFound(null);
+    } catch (err) {
+      setResult({ ok: false, message: `Couldn’t restore: ${err.message}` });
+    } finally {
+      setBusy('');
+      setProgress(null);
+    }
+  };
+
   const unused = found?.unused || [];
 
   return (
@@ -101,19 +141,48 @@ export default function CloudinaryCleanupSection() {
         profile or unsaved draft is always kept, and so is anything uploaded in the last 24 hours. Checking deletes nothing.
       </p>
 
-      <button
-        type="button"
-        onClick={check}
-        disabled={!!busy}
-        className="mt-4 flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-soft transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
-      >
-        {busy === 'checking' ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-        {busy === 'checking' ? 'Checking…' : 'Check for unused files'}
-      </button>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={check}
+          disabled={!!busy}
+          className="flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-soft transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
+        >
+          {busy === 'checking' ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+          {busy === 'checking' ? 'Checking…' : 'Check for unused files'}
+        </button>
+        <button
+          type="button"
+          onClick={restoreMissing}
+          disabled={!!busy}
+          className="flex items-center gap-2 rounded-full border-2 border-brand px-5 py-2 text-sm font-bold text-brand transition hover:bg-brand hover:text-white disabled:cursor-wait disabled:opacity-70"
+        >
+          {busy === 'restoring' ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+          {busy === 'restoring' ? 'Restoring…' : 'Restore missing files'}
+        </button>
+      </div>
+      {busy === 'restoring' && progress && (
+        <p className="mt-2 text-xs text-ink/50 dark:text-white/50">
+          Restored {progress.done} of {progress.total}…
+        </p>
+      )}
 
       {found && (
         <div className="mt-4 rounded-xl bg-ink/[0.03] p-4 text-sm dark:bg-white/5">
-          {unused.length === 0 ? (
+          {found.missing > 0 && (
+            <p className="mb-3 flex items-start gap-2 font-semibold text-red-600 dark:text-red-400">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              {found.missing} file{found.missing === 1 ? ' is' : 's are'} used by BallPlan but missing from Cloudinary. Press
+              “Restore missing files”.
+            </p>
+          )}
+          {found.blocked ? (
+            <p className="flex items-start gap-2 font-semibold text-amber-700 dark:text-amber-300">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              {unused.length} of {found.totalFiles} files look unused. That’s too many to be right, so deleting is switched off
+              for safety.
+            </p>
+          ) : unused.length === 0 ? (
             <p className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 size={16} /> Nothing to clean up. All {found.totalFiles} files on Cloudinary are in use.
             </p>
@@ -151,7 +220,7 @@ export default function CloudinaryCleanupSection() {
                 {busy === 'deleting' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                 {busy === 'deleting' ? 'Deleting…' : `Delete ${unused.length} unused file${unused.length === 1 ? '' : 's'}`}
               </button>
-              {progress && (
+              {busy === 'deleting' && progress && (
                 <p className="mt-2 text-xs text-ink/50 dark:text-white/50">
                   {progress.done} of {progress.total} done…
                 </p>

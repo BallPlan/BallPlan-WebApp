@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Plus, Star, Eye, FileText, Pencil, EyeOff, Store } from 'lucide-react';
+import { Search, Plus, Star, Eye, FileText, Pencil, EyeOff, Store, ImageOff, ChevronRight } from 'lucide-react';
 import ImageWithFallback from '../../components/ImageWithFallback';
 import ActionMenu from '../../admin/components/ActionMenu';
 import StatCard from '../../admin/components/StatCard';
@@ -8,6 +8,8 @@ import { useVenuesStore, getVenues, setVenuePublished } from '../lib/agentData';
 import { formatNaira, formatFromPrice } from '../../utils/currency';
 import { useToast } from '../../context/ToastContext';
 import { useUrlState } from '../../shared/navigation';
+import { supabase } from '../lib/supabaseClient';
+import { useLostMedia, isLostPhoto } from '../../utils/lostMedia';
 
 export default function AgentVenues() {
   const navigate = useNavigate();
@@ -18,6 +20,25 @@ export default function AgentVenues() {
 
   const venuesSnapshot = useVenuesStore();
   const venues = useMemo(() => getVenues(), [venuesSnapshot]);
+  // Venues with photos lost from storage (utils/lostMedia). Lost menu/
+  // activity photos block saving; lost main/gallery photos are only flagged.
+  const lost = useLostMedia(supabase);
+  const needPhotos = useMemo(
+    () =>
+      lost
+        ? venues
+            .map((v) => ({
+              ...v,
+              lostCount:
+                (v.photos_missing || 0) +
+                [v.hero, ...(v.gallery || []), ...[...(v.menu || []), ...(v.activities || [])].map((i) => i.image)].filter((u) =>
+                  isLostPhoto(lost, u),
+                ).length,
+            }))
+            .filter((v) => v.lostCount > 0)
+        : [],
+    [venues, lost],
+  );
 
   const filtered = useMemo(
     () =>
@@ -88,6 +109,30 @@ export default function AgentVenues() {
           <option value="Inactive">Inactive (unpublished)</option>
         </select>
       </div>
+
+      {/* Venues whose photos were lost (deleted from storage) and need new ones. */}
+      {needPhotos.length > 0 && (
+        <div className="mt-5 rounded-2xl bg-red-50 p-4 ring-1 ring-red-100 dark:bg-red-500/10 dark:ring-red-500/20">
+          <p className="flex items-center gap-2 text-sm font-bold text-red-700 dark:text-red-300">
+            <ImageOff size={16} /> {needPhotos.length} of your venue{needPhotos.length === 1 ? ' needs' : 's need'} new photos
+          </p>
+          <p className="mt-1 text-xs text-red-700/80 dark:text-red-300/80">
+            Some photos were lost from our storage. Open each venue: the lost photos are outlined in red. Menu/activity photos
+            must be replaced before you can save; please replace main/gallery photos too when you can.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {needPhotos.map((v) => (
+              <button
+                key={v.id}
+                onClick={() => navigate(`/venues/${v.id}/edit`)}
+                className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition hover:bg-brand hover:text-white dark:bg-white/10 dark:text-white"
+              >
+                {v.name} · {v.lostCount} <ChevronRight size={12} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {filtered.length === 0 && (
         <p className="py-16 text-center text-sm text-ink/40 dark:text-white/40">
