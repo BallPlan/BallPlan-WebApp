@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wrench, Loader2, CheckCircle2, AlertTriangle, ImageOff, ChevronRight } from 'lucide-react';
+import { Wrench, Loader2, CheckCircle2, AlertTriangle, ImageOff, ChevronRight, BellRing } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useVenuesStore, refreshVenues } from '../lib/venuesData';
 import { useLostMedia, loadLostMedia, isLostPhoto } from '../../utils/lostMedia';
@@ -15,7 +15,20 @@ import ConfirmDialog from './ConfirmDialog';
 //   * records every other lost photo, so the venue form outlines it in red
 //     and won't save until it's replaced;
 //   * removes the Pixabay photos a stopped repair put on items.
+// Afterwards each agent gets a notification for every venue of theirs with
+// lost photos (notify_agents_lost_photos; skips venues they already have an
+// unread one for). "Notify agents" sends them again on its own.
 // Below: the venues that still need new photos.
+
+async function notifyAgents() {
+  const { data, error } = await supabase.rpc('notify_agents_lost_photos');
+  if (error) throw new Error(error.message);
+  return data || 0;
+}
+const notifiedLine = (n) =>
+  n
+    ? `Sent ${n} notification${n === 1 ? '' : 's'} to agents about their venues’ lost photos.`
+    : 'Agents already have a notification for every venue with lost photos.';
 
 async function callCleanup(body) {
   const { data, error } = await supabase.functions.invoke('cloudinary-cleanup', { body });
@@ -53,6 +66,19 @@ export default function PhotoRepairSection() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [notifying, setNotifying] = useState(false);
+
+  const notify = async () => {
+    setNotifying(true);
+    setResult(null);
+    try {
+      setResult({ ok: true, lines: [notifiedLine(await notifyAgents())] });
+    } catch (err) {
+      setResult({ ok: false, lines: [`Couldn’t notify agents: ${err.message}`] });
+    } finally {
+      setNotifying(false);
+    }
+  };
 
   const mark = async () => {
     setConfirmOpen(false);
@@ -61,7 +87,8 @@ export default function PhotoRepairSection() {
     try {
       const out = await callCleanup({ mode: 'repair-links' });
       const lines = [];
-      if (out.removedAuto) lines.push(`Removed ${out.removedAuto} automatic Pixabay photo${out.removedAuto === 1 ? '' : 's'} from items.`);
+      if (out.removedAuto)
+        lines.push(`Removed ${out.removedAuto} automatic Pixabay photo${out.removedAuto === 1 ? '' : 's'} from items.`);
       const movedBack = out.migrated?.files || 0;
       if (movedBack) {
         lines.push(
@@ -73,6 +100,13 @@ export default function PhotoRepairSection() {
           ? `${out.missing} lost photo${out.missing === 1 ? ' is' : 's are'} marked. The venue form outlines them in red; it won’t save until lost menu/activity photos are replaced.`
           : 'No lost photos found.',
       );
+      if (out.missing) {
+        try {
+          lines.push(notifiedLine(await notifyAgents()));
+        } catch (err) {
+          lines.push(`Couldn’t notify agents: ${err.message}`);
+        }
+      }
       setResult({ ok: true, lines });
       await loadLostMedia(supabase, true);
       setLostVersion((n) => n + 1);
@@ -91,19 +125,33 @@ export default function PhotoRepairSection() {
       </h2>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink/60 dark:text-white/60">
         Finds photos that are gone from Cloudinary and marks them. Photos that still have an original copy are put back.
-        Every other lost photo is outlined in red on the venue’s edit page. A venue can’t be saved until each lost menu/activity
-        photo has a new one; lost main/gallery photos are only flagged. Customers see a plain “no photo” tile meanwhile.
+        Every other lost photo is outlined in red on the venue’s edit page. A venue can’t be saved until each lost
+        menu/activity photo has a new one; lost main/gallery photos are only flagged. Customers see a plain “no photo”
+        tile meanwhile.
       </p>
 
-      <button
-        type="button"
-        onClick={() => setConfirmOpen(true)}
-        disabled={busy}
-        className="mt-4 flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-soft transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
-      >
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <Wrench size={16} />}
-        {busy ? 'Checking…' : 'Mark lost photos'}
-      </button>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setConfirmOpen(true)}
+          disabled={busy}
+          className="flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-soft transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70"
+        >
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Wrench size={16} />}
+          {busy ? 'Checking…' : 'Mark lost photos'}
+        </button>
+        {needPhotos.length > 0 && (
+          <button
+            type="button"
+            onClick={notify}
+            disabled={busy || notifying}
+            className="flex items-center gap-2 rounded-full border border-ink/12 px-5 py-2.5 text-sm font-bold text-ink/70 transition hover:bg-ink/5 disabled:cursor-wait disabled:opacity-70 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10"
+          >
+            {notifying ? <Loader2 size={16} className="animate-spin" /> : <BellRing size={16} />}
+            {notifying ? 'Sending…' : 'Notify agents'}
+          </button>
+        )}
+      </div>
 
       {result && (
         <div
@@ -113,7 +161,11 @@ export default function PhotoRepairSection() {
               : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
           }`}
         >
-          {result.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="mt-0.5 shrink-0" />}
+          {result.ok ? (
+            <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+          ) : (
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+          )}
           <div className="space-y-1">
             {result.lines.map((line) => (
               <p key={line}>{line}</p>
@@ -125,7 +177,8 @@ export default function PhotoRepairSection() {
       {needPhotos.length > 0 && (
         <div className="mt-5">
           <h3 className="flex items-center gap-2 text-sm font-bold text-ink dark:text-white">
-            <ImageOff size={15} className="text-red-500" /> {needPhotos.length} venue{needPhotos.length === 1 ? ' needs' : 's need'} new photos
+            <ImageOff size={15} className="text-red-500" /> {needPhotos.length} venue
+            {needPhotos.length === 1 ? ' needs' : 's need'} new photos
           </h3>
           <p className="mt-1 text-xs text-ink/50 dark:text-white/50">
             Their agents see the same list. A venue leaves the list once every lost photo is replaced and saved.

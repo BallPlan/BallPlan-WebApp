@@ -32,6 +32,7 @@ export const KEYS = {
   activity: 'ballplan_admin_activity',
   visitorStats: 'ballplan_visitor_stats',
   adminTheme: 'ballplan_admin_theme',
+  agentTheme: 'ballplan_agent_theme',
   agents: 'ballplan_agents',
   adminProfile: 'ballplan_admin_profile',
   adminPassword: 'ballplan_admin_password',
@@ -312,6 +313,14 @@ export function setAdminTheme(theme) {
   writeRaw(KEYS.adminTheme, theme);
 }
 
+// ------------------------------------------------------------- agent theme
+export function getAgentTheme() {
+  return readRaw(KEYS.agentTheme, 'light');
+}
+export function setAgentTheme(theme) {
+  writeRaw(KEYS.agentTheme, theme);
+}
+
 // ----------------------------------------------------------- admin profile
 export function getAdminProfile() {
   return readRaw(KEYS.adminProfile, {
@@ -387,5 +396,6 @@ export const useHiddenReviewIdsStore = () => useStoreValue(getHiddenReviewIds);
 export const useActivityStore = () => useStoreValue(getActivity);
 export const useAdminAuthStore = () => useStoreValue(getAdminAuth);
 export const useAdminThemeStore = () => useStoreValue(getAdminTheme);
+export const useAgentThemeStore = () => useStoreValue(getAgentTheme);
 export const useAdminProfileStore = () => useStoreValue(getAdminProfile);
 export const useAgentsStore = () => useStoreValue(getAgents);

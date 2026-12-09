@@ -6,6 +6,7 @@ import { useVenuesStore, getVenues, getViewsOverTime } from '../lib/agentData';
 import AgentLeaderboard from '../../components/AgentLeaderboard';
 import { supabase } from '../lib/supabaseClient';
 import { useAgentAuth } from '../context/AgentAuthContext';
+import { useAgentThemeStore } from '../../shared/store';
 
 function timeAgo(iso) {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -17,6 +18,7 @@ function timeAgo(iso) {
 }
 
 export default function AgentDashboard() {
+  const theme = useAgentThemeStore();
   const venuesSnapshot = useVenuesStore();
   const venues = useMemo(() => getVenues(), [venuesSnapshot]);
   const [chartData, setChartData] = useState([]);
@@ -58,7 +60,7 @@ export default function AgentDashboard() {
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="rounded-2xl bg-white p-5 shadow-card dark:bg-[#1a1b20]">
           <h2 className="mb-4 text-sm font-bold text-ink dark:text-white">Views over the last 14 days</h2>
-          <VisitorLineChart data={chartData} />
+          <VisitorLineChart data={chartData} dark={theme === 'dark'} />
         </div>
 
         <div className="rounded-2xl bg-white p-5 shadow-card dark:bg-[#1a1b20]">

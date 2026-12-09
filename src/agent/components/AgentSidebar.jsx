@@ -1,5 +1,17 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Store, Star, Flame, Settings, X, LogOut, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Store,
+  Star,
+  Flame,
+  Bell,
+  Settings,
+  X,
+  LogOut,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react';
+import { useAgentNotifications } from '../context/AgentNotificationsContext';
 import logoIcon from '../../assets/logo-icon.png';
 
 const LINKS = [
@@ -7,10 +19,12 @@ const LINKS = [
   { to: '/venues', icon: Store, label: 'Venues' },
   { to: '/reviews', icon: Star, label: 'Reviews' },
   { to: '/streak', icon: Flame, label: 'Streak' },
+  { to: '/notifications', icon: Bell, label: 'Notifications', badge: true },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ];
 
 export default function AgentSidebar({ collapsed, onToggleCollapsed, mobileOpen, onCloseMobile }) {
+  const { unreadCount } = useAgentNotifications();
   const content = (isMobile) => (
     <>
       <div className={`flex items-center gap-2 px-2 ${collapsed && !isMobile ? 'justify-center' : ''}`}>
@@ -33,7 +47,7 @@ export default function AgentSidebar({ collapsed, onToggleCollapsed, mobileOpen,
       </div>
 
       <nav className="mt-8 flex flex-1 flex-col gap-1">
-        {LINKS.map(({ to, end, icon: Icon, label }) => (
+        {LINKS.map(({ to, end, icon: Icon, label, badge }) => (
           <NavLink
             key={to}
             to={to}
@@ -41,7 +55,7 @@ export default function AgentSidebar({ collapsed, onToggleCollapsed, mobileOpen,
             onClick={onCloseMobile}
             title={collapsed && !isMobile ? label : undefined}
             className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+              `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
                 collapsed && !isMobile ? 'justify-center' : ''
               } ${
                 isActive
@@ -52,6 +66,17 @@ export default function AgentSidebar({ collapsed, onToggleCollapsed, mobileOpen,
           >
             <Icon size={18} className="shrink-0" />
             {(!collapsed || isMobile) && label}
+            {badge && unreadCount > 0 && (
+              <span
+                className={
+                  collapsed && !isMobile
+                    ? 'absolute right-3 top-2 h-2 w-2 rounded-full bg-red-500'
+                    : 'ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white'
+                }
+              >
+                {collapsed && !isMobile ? '' : unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
