@@ -14,6 +14,7 @@ import {
   ChevronsRight,
   X,
   ClipboardList,
+  ListOrdered,
 } from 'lucide-react';
 import logoIcon from '../../assets/logo-icon.png';
 import { useReportsStore, getReports } from '../lib/reportsData';
@@ -23,6 +24,7 @@ const LINKS = [
   { to: '/', end: true, icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/users', icon: Users, label: 'Users' },
   { to: '/venues', icon: Store, label: 'Venues' },
+  { to: '/venue-order', icon: ListOrdered, label: 'Venue Order' },
   { to: '/reviews', icon: Star, label: 'Reviews' },
   { to: '/waitlist', icon: ClipboardList, label: 'Waitlist' },
   { to: '/notifications', icon: Bell, label: 'Notifications' },

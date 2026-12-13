@@ -8,12 +8,15 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 // browser's own restoration fires before the venue list has re-rendered
 // and lands short, so positions are remembered per history entry here and
 // re-applied once the page is tall enough (or after ~1.5s, whichever first).
+// Filter changes that only rewrite the address (REPLACE, same page) leave
+// the scroll alone.
 const positions = new Map();
 
 export default function ScrollToTop() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const keyRef = useRef(location.key);
+  const pathRef = useRef(location.pathname);
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
@@ -30,7 +33,14 @@ export default function ScrollToTop() {
   }, []);
 
   useLayoutEffect(() => {
+    const samePage = pathRef.current === location.pathname;
+    pathRef.current = location.pathname;
     keyRef.current = location.key;
+    // Same page, new filters in the address (Home's category): stay put.
+    if (navigationType === 'REPLACE' && samePage) {
+      positions.set(location.key, window.scrollY);
+      return undefined;
+    }
     const target = navigationType === 'POP' ? positions.get(location.key) || 0 : 0;
     if (!target) {
       window.scrollTo(0, 0);

@@ -1,7 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
+import { useState } from 'react';
 import { isVideoUrl } from '../utils/uploadMedia';
+import { videoPoster, videoSrc } from '../utils/coverImage';
+
+// Full-screen video: the compressed version (utils/coverImage videoSrc),
+// or the original if Cloudinary can't make one.
+function LightboxVideo({ src }) {
+  const [failed, setFailed] = useState(false);
+  const playSrc = failed ? src : videoSrc(src, { preview: false });
+  return (
+    <video
+      key={playSrc}
+      src={playSrc}
+      poster={videoPoster(src) || undefined}
+      onError={() => setFailed(true)}
+      className="max-h-[85vh] max-w-[92vw] rounded-xl"
+      controls
+      autoPlay
+      playsInline
+    />
+  );
+}
 
 export default function Lightbox({ images, index, onClose, onChange }) {
   if (index == null) return null;
@@ -62,13 +83,7 @@ export default function Lightbox({ images, index, onClose, onChange }) {
           className="max-h-[85vh] max-w-[92vw]"
         >
           {isVideoUrl(images[index]) ? (
-            <video
-              src={images[index]}
-              className="max-h-[85vh] max-w-[92vw] rounded-xl"
-              controls
-              autoPlay
-              playsInline
-            />
+            <LightboxVideo key={images[index]} src={images[index]} />
           ) : (
             <ImageWithFallback
               src={images[index]}

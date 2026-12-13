@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Wallet, X } from 'lucide-react';
 import CategoryTabs from '../components/CategoryTabs';
@@ -9,9 +9,12 @@ import { formatNaira } from '../utils/currency';
 import { useBudget } from '../context/BudgetContext';
 import { useCart } from '../context/CartContext';
 import { STICKY_BAR_CLASS, scrollToListStart } from '../utils/stickyBar';
+import { useUrlState } from '../shared/navigation';
 
 export default function Home() {
-  const [tab, setTab] = useState('All');
+  // Kept in the address (/?category=Restaurants) so going back from a venue
+  // shows the same category, scrolled to where you were.
+  const [tab, setTab] = useUrlState('category', 'All');
   const { budget, budgetActive, clearBudget } = useBudget();
   const { totalPrice } = useCart();
   const barRef = useRef(null);

@@ -11,6 +11,7 @@ import MediaView from '../components/MediaView';
 import { isVideoUrl } from '../utils/uploadMedia';
 import { groupBySection } from '../utils/itemSections';
 import { STICKY_BAR_CLASS, scrollToListStart } from '../utils/stickyBar';
+import { useProgressiveList } from '../utils/useProgressiveList';
 import MenuItemCard from '../components/MenuItemCard';
 import MenuItemModal from '../components/MenuItemModal';
 import ReportPriceModal from '../components/ReportPriceModal';
@@ -41,6 +42,19 @@ function itemTabs(venue) {
   return itemLabels(venue).activitiesFirst ? list.reverse() : list;
 }
 const firstItemTab = (venue) => itemTabs(venue)[0];
+
+// The items grid, drawn a page at a time (see useProgressiveList).
+function ItemGrid({ items, resetKey, gridRef, renderItem }) {
+  const [visible, sentinelRef] = useProgressiveList(items, resetKey);
+  return (
+    <>
+      <div ref={gridRef} className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {visible.map(renderItem)}
+      </div>
+      {visible.length < items.length && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
+    </>
+  );
+}
 
 export default function Details() {
   const { id } = useParams();
@@ -169,8 +183,11 @@ export default function Details() {
           </div>
           </div>
         )}
-        <div ref={itemsRef} className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {shown.map((item) => (
+        <ItemGrid
+          items={shown}
+          resetKey={`${venue.id}|${tabKey}|${active.key}`}
+          gridRef={itemsRef}
+          renderItem={(item) => (
             <MenuItemCard
               key={item.id}
               item={item}
@@ -180,8 +197,8 @@ export default function Details() {
               onReport={() => setReportItem(item)}
               onViewDetails={() => setDetailItem(item)}
             />
-          ))}
-        </div>
+          )}
+        />
       </div>
     );
   };
@@ -281,7 +298,7 @@ export default function Details() {
           >
             {t === 'Menu' ? labels.menu : t === 'Activities' ? labels.activities : t}
             {tab === t && (
-              <motion.span layoutId="details-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-brand dark:bg-brand" />
+              <span className="absolute inset-x-0 -bottom-px h-0.5 bg-brand dark:bg-brand" />
             )}
           </button>
         ))}
@@ -341,7 +358,7 @@ export default function Details() {
                 onClick={() => setLightboxIndex(i)}
                 className="relative aspect-square overflow-hidden rounded-xl shadow-card transition hover:opacity-90"
               >
-                <MediaView src={src} seed={`${venue.id}-p-${i}`} alt="" className="h-full w-full object-cover" />
+                <MediaView src={src} still seed={`${venue.id}-p-${i}`} alt="" className="h-full w-full object-cover" />
                 {isVideoUrl(src) && (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
                     <Play size={22} className="fill-white" />

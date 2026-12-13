@@ -72,7 +72,7 @@ export default function VenueGallery({ media, venueId, alt, paused = false, onOp
                 i === index ? 'ring-2 ring-brand ring-offset-2 ring-offset-white dark:ring-offset-[#1c1c1e]' : 'opacity-60 hover:opacity-100'
               }`}
             >
-              <MediaView src={src} seed={`${venueId}-${i}`} alt="" className="h-full w-full object-cover" />
+              <MediaView src={src} still seed={`${venueId}-${i}`} alt="" className="h-full w-full object-cover" />
               {isVideoUrl(src) && (
                 <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
                   <Play size={16} className="fill-white" />

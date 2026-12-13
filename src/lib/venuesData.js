@@ -46,10 +46,22 @@ function normalizeVenue(v, itemsByVenue) {
   };
 }
 
+// Home order (admin/support "Venue order" page): ranked venues first, then
+// the rest newest first. Falls back to newest first if the database doesn't
+// have home_rank yet (migration 20261213000000 not run).
+async function fetchPublishedVenues() {
+  const base = () => supabase.from('venues').select('*').eq('published', true);
+  const ranked = await base()
+    .order('home_rank', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false });
+  if (!ranked.error || !/home_rank/.test(ranked.error.message || '')) return ranked;
+  return base().order('created_at', { ascending: false });
+}
+
 async function fetchAll() {
   const [{ data: cats, error: catErr }, { data: vs, error: vErr }, { data: items, error: iErr }] = await Promise.all([
     supabase.from('categories').select('*').eq('status', 'active').order('name'),
-    supabase.from('venues').select('*').eq('published', true).order('created_at', { ascending: false }),
+    fetchPublishedVenues(),
     fetchAllRows(() => supabase.from('venue_items').select('*').order('venue_id').order('sort_order').order('id')),
   ]);
   if (catErr || vErr || iErr) {

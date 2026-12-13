@@ -27,8 +27,7 @@ export default function VenueCard({ venue, index = 0, compact = false }) {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.4, delay: Math.min(index, 6) * 0.05 }}
-      whileHover={{ y: -6 }}
-      className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow-card transition-shadow duration-300 hover:shadow-card-hover dark:bg-[#1c1c1e]"
+      className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow-card transition-[box-shadow,transform] duration-300 hover:-translate-y-1.5 hover:shadow-card-hover dark:bg-[#1c1c1e]"
       onClick={() => navigate(`/details/${venue.id}`)}
     >
       <div className={`relative overflow-hidden ${compact ? 'aspect-[3/2] sm:aspect-[4/3]' : 'aspect-[4/3]'}`}>
@@ -70,16 +69,14 @@ export default function VenueCard({ venue, index = 0, compact = false }) {
             from{' '}
             <span className={`${(compact ? 'text-[13px] sm:text-base' : 'text-base')} font-bold text-brand`}>{formatFromPrice(venue)}</span>
           </p>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+          <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               navigate(`/details/${venue.id}`);
             }}
             aria-label={`View details for ${venue.name}`}
-            className={`flex shrink-0 items-center justify-center rounded-full bg-brand ${(compact ? 'h-7 w-7 sm:h-auto sm:w-auto sm:px-4 sm:py-1.5 sm:text-sm' : 'px-4 py-1.5 text-sm')} font-semibold text-white shadow-sm transition hover:bg-brand-dark`}
+            className={`flex shrink-0 items-center justify-center rounded-full bg-brand ${(compact ? 'h-7 w-7 sm:h-auto sm:w-auto sm:px-4 sm:py-1.5 sm:text-sm' : 'px-4 py-1.5 text-sm')} font-semibold text-white shadow-sm transition hover:scale-105 hover:bg-brand-dark active:scale-95`}
           >
             {compact ? (
               <>
@@ -89,7 +86,7 @@ export default function VenueCard({ venue, index = 0, compact = false }) {
             ) : (
               'Details'
             )}
-          </motion.button>
+          </button>
         </div>
       </div>
     </motion.article>

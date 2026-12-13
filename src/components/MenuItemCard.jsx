@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { Flag, Info } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
 import IllustrationTag from './IllustrationTag';
@@ -15,10 +14,9 @@ export default function MenuItemCard({ item, qty = 0, onAdd, onDecrement, onRepo
   const { trend, changePct } = getPriceHistory(item);
 
   return (
-    <motion.div
-      whileHover={{ y: -4 }}
+    <div
       onClick={onViewDetails}
-      className="flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow-card transition-shadow hover:shadow-card-hover dark:bg-[#1c1c1e]"
+      className="flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow-card transition-[box-shadow,transform] hover:-translate-y-1 hover:shadow-card-hover dark:bg-[#1c1c1e]"
     >
       <div className="relative aspect-[4/3] overflow-hidden">
         <ImageWithFallback
@@ -71,6 +69,6 @@ export default function MenuItemCard({ item, qty = 0, onAdd, onDecrement, onRepo
           <Flag size={11} className="shrink-0" /> Report <span className="hidden min-[360px]:inline">Incorrect</span> price
         </button>
       </div>
-    </motion.div>
+    </div>
   );
 }

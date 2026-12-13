@@ -261,6 +261,27 @@ export async function setVenuePublished(id, published) {
   await fetchAll();
 }
 
+// Home page order of published venues (VenueOrder page): ids first to last.
+// Saved in one go by a staff-only function that doesn't count as editing
+// each venue (no "Last updated" change, no notifications to agents).
+export async function saveHomeOrder(ids) {
+  const { data, error } = await supabase.rpc('set_venue_home_order', { p_ids: ids });
+  if (error) throw error;
+  await fetchAll();
+  return data || 0; // venues whose position changed
+}
+
+// Published venues in the order customers see them on Home.
+export function homeOrdered(list) {
+  return list
+    .filter((v) => v.published)
+    .sort(
+      (a, b) =>
+        (a.home_rank ?? Infinity) - (b.home_rank ?? Infinity) ||
+        String(b.created_at || '').localeCompare(String(a.created_at || '')),
+    );
+}
+
 export async function addCategory({ name, singular }) {
   const id = `${slugify(name)}-${Math.random().toString(36).slice(2, 5)}`;
   const { error } = await supabase.from('categories').insert({ id, name, singular: singular || name, status: 'active' });

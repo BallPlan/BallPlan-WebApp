@@ -9,6 +9,7 @@ import AdminLayout from './components/AdminLayout';
 import AdminLogin from './pages/AdminLogin';
 import Dashboard from './pages/Dashboard';
 import Venues from './pages/Venues';
+import VenueOrder from './pages/VenueOrder';
 import VenueForm from './pages/VenueForm';
 import AdminVenueDetails from './pages/AdminVenueDetails';
 import AgentDetails from './pages/AgentDetails';
@@ -64,6 +65,7 @@ export default function AdminApp({ LoginPage = AdminLogin, allowedRoles }) {
             >
               <Route path="/" element={<Dashboard />} />
               <Route path="/venues" element={<Venues />} />
+              <Route path="/venue-order" element={<VenueOrder />} />
               <Route path="/venues/new" element={<VenueForm />} />
               <Route path="/venues/:id" element={<AdminVenueDetails />} />
               <Route path="/venues/:id/edit" element={<VenueForm />} />

@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useIsDarkMode } from '../utils/useIsDarkMode';
 
-const shimmerStyle = (isDark) => ({
-  backgroundImage: isDark
-    ? 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.04) 100%)'
-    : 'linear-gradient(90deg, rgba(18,18,18,0.05) 0%, rgba(18,18,18,0.12) 50%, rgba(18,18,18,0.05) 100%)',
-  backgroundSize: '400px 100%',
-  backgroundRepeat: 'no-repeat',
-});
+// A still tint while the photo loads. (It used to be a moving shimmer, but
+// animating every loading photo made phones repaint the whole page each
+// frame: opening a venue with a long menu took several seconds.)
+const loadingStyle = (isDark) => ({ backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(18,18,18,0.06)' });
 
 // Shown when there's no photo or it can't be loaded: a plain "no photo"
 // tile, so a missing photo looks missing. (It used to be a random stock
@@ -36,10 +33,12 @@ export default function ImageWithFallback({ src, seed, alt = '', className = '',
     <img
       src={showPlaceholder ? placeholder(isDark) : src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       onLoad={() => setLoaded(true)}
-      className={`${!loaded && !showPlaceholder ? 'animate-shimmer' : ''} ${className}`}
-      style={{ ...(!loaded && !showPlaceholder ? shimmerStyle(isDark) : null), ...style }}
+      className={className}
+      style={{ ...(!loaded && !showPlaceholder ? loadingStyle(isDark) : null), ...style }}
       {...rest}
     />
   );

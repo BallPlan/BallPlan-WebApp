@@ -1,21 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
-// Reads the `.dark` class straight off <html> via a MutationObserver — works
-// in both bundles (the consumer app's ThemeContext and the admin app's
-// ThemeSync both just toggle that same class on their own document root) so
-// shared components like ImageWithFallback don't need to depend on either
-// bundle's specific theme provider.
+// Whether <html> has the `.dark` class. Works in every bundle (the consumer
+// app's ThemeContext and the portals' ThemeSync all toggle that same class),
+// so shared components like ImageWithFallback don't depend on a specific
+// theme provider. One MutationObserver is shared by every component using
+// this (a venue page can show hundreds of photos).
+const listeners = new Set();
+let observer = null;
+
+function subscribe(listener) {
+  listeners.add(listener);
+  if (!observer && typeof document !== 'undefined') {
+    observer = new MutationObserver(() => listeners.forEach((l) => l()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size && observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  };
+}
+
+const isDark = () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+
 export function useIsDarkMode() {
-  const [isDark, setIsDark] = useState(
-    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
-  );
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const observer = new MutationObserver(() => setIsDark(root.classList.contains('dark')));
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
-  return isDark;
+  return useSyncExternalStore(subscribe, isDark, () => false);
 }
