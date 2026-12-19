@@ -94,18 +94,45 @@ async function doUpload(client, original, onProgress) {
   // Cloudinary first. If it isn't set up (or the signing function is
   // unreachable), fall back to Supabase Storage so uploads keep working.
   let signed = null;
-  try {
-    const { data: sig, error } = await client.functions.invoke('sign-cloudinary-upload', { body: {} });
-    if (error) throw error;
-    if (sig?.signature) signed = sig;
-  } catch (err) {
-    console.warn('[uploadMedia] Cloudinary signing unavailable, using Supabase Storage', err);
+  if (!cloudinaryRejected) {
+    try {
+      const { data: sig, error } = await client.functions.invoke('sign-cloudinary-upload', { body: {} });
+      if (error) throw error;
+      if (sig?.signature) signed = sig;
+    } catch (err) {
+      console.warn('[uploadMedia] Cloudinary signing unavailable, using Supabase Storage', err);
+    }
   }
 
-  const url = signed ? await uploadToCloudinary(signed, file, onProgress) : await uploadToSupabase(session, file, onProgress);
+  let url = null;
+  if (signed) {
+    try {
+      url = await uploadToCloudinary(signed, file, onProgress);
+    } catch (err) {
+      if (err.tooLarge) throw err;
+      // Cloudinary refused the file (e.g. "action is disabled" when the
+      // account is over its free limit): use Supabase Storage instead, and
+      // skip Cloudinary for the rest of this visit.
+      console.warn('[uploadMedia] Cloudinary upload refused, using Supabase Storage', err);
+      cloudinaryRejected = true;
+      onProgress?.(0.01);
+    }
+  }
+  if (!url) {
+    // Supabase's free plan has little download allowance: videos played
+    // from it could use it all up and take the app down, so they wait
+    // until Cloudinary is back.
+    if (cloudinaryRejected && file.type.startsWith('video/')) {
+      throw new Error('Video uploads are paused for now. Please add photos instead.');
+    }
+    url = await uploadToSupabase(session, file, onProgress);
+  }
   onProgress?.(1);
   return url;
 }
+
+// Set once Cloudinary refuses an upload, so later uploads go straight to Supabase.
+let cloudinaryRejected = false;
 
 // Cloudinary free-plan limits per file.
 const CLOUDINARY_MAX_IMAGE = 10 * 1024 * 1024;
@@ -128,8 +155,11 @@ async function uploadToCloudinary({ cloudName, apiKey, folder, timestamp, signat
   const isVideo = file.type.startsWith('video/');
   const limit = isVideo ? CLOUDINARY_MAX_VIDEO : CLOUDINARY_MAX_IMAGE;
   if (file.size > limit) {
-    throw new Error(
-      `That ${isVideo ? 'video' : 'photo'} is ${mb(file.size)} MB — the limit is ${mb(limit)} MB.${isVideo ? ' Try a shorter or compressed video.' : ''}`,
+    throw Object.assign(
+      new Error(
+        `That ${isVideo ? 'video' : 'photo'} is ${mb(file.size)} MB — the limit is ${mb(limit)} MB.${isVideo ? ' Try a shorter or compressed video.' : ''}`,
+      ),
+      { tooLarge: true },
     );
   }
 
@@ -152,7 +182,10 @@ async function uploadToCloudinary({ cloudName, apiKey, folder, timestamp, signat
   }
   if (xhr.status < 200 || xhr.status >= 300 || !res.secure_url) {
     const message = res.error?.message || 'Upload failed.';
-    throw new Error(/size|too large/i.test(message) ? `That file is too large — the limit is ${mb(limit)} MB.` : message);
+    if (/size|too large/i.test(message)) {
+      throw Object.assign(new Error(`That file is too large — the limit is ${mb(limit)} MB.`), { tooLarge: true });
+    }
+    throw new Error(message);
   }
   // Photos: let Cloudinary pick the best format and quality for each
   // visitor's device (smaller, faster images in the main app).
